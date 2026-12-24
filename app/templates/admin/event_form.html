@@ -1,0 +1,25 @@
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import event_head, csrf_field %}
+{% block title %}{{ event.title if event else 'Create event' }}{% endblock %}
+{% block content %}
+{% if event %}{{ event_head(event, 'details', csrf) }}{% else %}<p class="crumb"><a href="/admin/events">Events</a></p><h1>Create event</h1>{% endif %}
+{% if errors %}<div class="error" role="alert"><strong>Please fix this first:</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" class="panel form" data-unsaved>
+  {{ csrf_field(csrf) }}
+  <label for="title">Title</label><input id="title" name="title" value="{{ v.title or '' }}" minlength="3" maxlength="150" required>
+  <label for="description">Description</label><textarea id="description" name="description" rows="6" maxlength="10000">{{ v.description or '' }}</textarea>
+  <div class="two">
+    <div><label for="category_id">Category</label><select id="category_id" name="category_id" required><option value="">Choose</option>{% for c in categories %}<option value="{{ c.id }}"{% if c.id|string == v.category_id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div><label for="organiser_id">Organiser</label><select id="organiser_id" name="organiser_id"><option value="">Not set</option>{% for kind, items in organisers|groupby('kind') %}<optgroup label="{{ {'school': 'Schools', 'club': 'Clubs', 'student_affairs': 'Student affairs'}[kind] }}">{% for o in items %}<option value="{{ o.id }}"{% if o.id|string == v.organiser_id|string %} selected{% endif %}>{{ o.name }}</option>{% endfor %}</optgroup>{% endfor %}</select><p class="hint">Missing one? <a href="/admin/setup">Add a school, club or category</a></p></div>
+    <div><label for="starts_at">Starts</label><input id="starts_at" name="starts_at" type="datetime-local" value="{{ v.starts_at or '' }}" required></div>
+    <div><label for="ends_at">Ends</label><input id="ends_at" name="ends_at" type="datetime-local" value="{{ v.ends_at or '' }}" required></div>
+    <div><label for="venue">Venue</label><input id="venue" name="venue" value="{{ v.venue or '' }}" maxlength="160"></div>
+    <div><label for="capacity">Capacity</label><input id="capacity" name="capacity" type="number" min="1" max="100000" value="{{ v.capacity or '' }}" required></div>
+    <div><label for="registration_deadline">Registration deadline (optional)</label><input id="registration_deadline" name="registration_deadline" type="datetime-local" value="{{ v.registration_deadline or '' }}"></div>
+    <div><label for="series">Series (optional)</label><input id="series" name="series" list="series-list" value="{{ v.series or '' }}" maxlength="120"><datalist id="series-list">{% for s in series %}<option value="{{ s }}"></option>{% endfor %}</datalist><p class="hint">Give repeated events, such as a weekly programme, the same series name to show them as one card.</p></div>
+  </div>
+  <label class="check"><input type="checkbox" name="is_featured" value="true"{% if v.is_featured %} checked{% endif %}> Feature this on the home page</label>
+  <label class="check"><input type="checkbox" name="is_competition" value="true"{% if v.is_competition %} checked{% endif %}> This is a competition, with ranks or awards</label>
+  <label class="check"><input type="checkbox" name="date_only" value="true"{% if v.date_only %} checked{% endif %}> Show only the date, because the time isn't confirmed</label>
+  <button class="btn btn-navy">{{ 'Save changes' if event else 'Create draft' }}</button>
+</form>
+{% endblock %}

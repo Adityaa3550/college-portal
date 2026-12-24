@@ -1,0 +1,21 @@
+{% extends 'auth/_layout.html' %}
+{% block title %}Sign in{% endblock %}
+{% block card %}
+<h1>Sign in</h1>
+<div class="tabs" role="tablist" aria-label="Account type" hidden>
+  <button type="button" role="tab" id="tab-viewer" aria-selected="true" aria-controls="login-form" data-tab="viewer">Viewer</button>
+  <button type="button" role="tab" id="tab-admin" aria-selected="false" aria-controls="login-form" data-tab="admin" tabindex="-1">Admin</button>
+</div>
+<p class="muted" data-for="viewer">Register for events, see your history and results.</p>
+<p class="muted" data-for="admin" hidden>Manage events, people and results. Admin accounts are by invitation.</p>
+{% if error %}<p class="error" role="alert" id="form-error">{{ error }}</p>{% endif %}
+<form method="post" action="/login" id="login-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" required{% if error %} aria-describedby="form-error"{% endif %}>
+  <div class="label-row"><label for="password">Password</label><a href="/forgot-password">Forgot password?</a></div>
+  <div class="password"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" class="reveal" hidden>Show</button></div>
+  <button class="btn btn-navy btn-wide">Sign in</button>
+</form>
+<p class="after" data-for="viewer">New here? <a href="/signup">Create an account</a></p>
+{% endblock %}

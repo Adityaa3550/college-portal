@@ -1,0 +1,8 @@
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import csrf_field %}
+{% block title %}Excel import{% endblock %}
+{% block content %}<h1>Excel import</h1>
+<form class="panel form" method="post" enctype="multipart/form-data">{{ csrf_field(csrf) }}
+<p>Add participants from a workbook. You'll see a preview first, and nothing is added until you confirm.</p>
+<p class="muted">Use one row per student with an Event column, or lists of students under school and event headings. <a href="/admin/imports/template.xlsx">Download the template</a></p>
+<label for="file">Workbook (.xlsx, up to 5 MB)</label><input id="file" name="file" type="file" accept=".xlsx" required><button class="btn btn-navy">Preview import</button></form>
+{% if rows %}<h2>Past imports</h2><div class="table-wrap"><table><thead><tr><th>File</th><th>When</th><th>Who</th><th>Rows</th><th>Status</th></tr></thead><tbody>{% for b, n in rows %}<tr><td class="wide"><a href="/admin/imports/{{ b.id }}">{{ b.filename }}</a></td><td>{{ (b.created_at|local).strftime('%d %b %Y, %H:%M') }}</td><td>{{ b.created_by.full_name if b.created_by else '' }}</td><td>{{ n }}</td><td><span class="tag {{ {'preview': 'tag-amber', 'confirmed': 'tag-green', 'undone': 'tag-grey'}[b.status] }}">{{ {'preview': 'Not confirmed', 'confirmed': 'Imported', 'undone': 'Undone'}[b.status] }}</span></td></tr>{% endfor %}</tbody></table></div>{% endif %}{% endblock %}

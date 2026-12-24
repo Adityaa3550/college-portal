@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+# local database, outgoing test mail, and the original app's files (contain student records)
+var/

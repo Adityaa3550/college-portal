@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block body_class %}admin{% endblock %}
+{% macro sub(href, label) %}<a href="{{ href }}"{% if request.url.path == href or (href != '/admin' and request.url.path.startswith(href)) %} aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
+{% block main %}
+<div class="wrap admin-shell">
+  <nav class="side" aria-label="Admin">
+    {{ sub('/admin', 'Overview') }}{{ sub('/admin/events', 'Events') }}{{ sub('/admin/imports', 'Excel import') }}{{ sub('/admin/analytics', 'Analytics') }}{{ sub('/admin/people', 'People') }}{{ sub('/admin/setup', 'Schools and clubs') }}{{ sub('/admin/activity', 'Activity log') }}
+  </nav>
+  <div class="admin-main">{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}{% block content %}{% endblock %}</div>
+</div>
+{% endblock %}

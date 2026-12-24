@@ -1,0 +1,18 @@
+{% macro picture(event, large=False) %}{% set photo = event.poster or event.cover %}
+{% if photo %}<img class="{{ 'poster-full' if large else 'poster-img' }}" src="{{ photo.url if large else photo.thumb_url }}" alt="{{ photo.alt_text }}" width="{{ photo.width }}" height="{{ photo.height }}"{% if not large %} loading="lazy"{% endif %}>
+{% else %}<div class="poster{% if large %} poster-large{% endif %}" aria-hidden="true"><span class="poster-day">{{ (event.starts_at|local).day }}</span><span class="poster-month">{{ (event.starts_at|local).strftime('%B %Y' if large else '%b %Y') }}</span></div>{% endif %}{% endmacro %}
+{% macro state_tag(event) %}{% if event.status == 'cancelled' %}<span class="tag tag-red">Cancelled</span>{% elif is_live(event) %}<span class="tag tag-green">Happening now</span>{% endif %}{% endmacro %}
+{% macro event_card(event, dates=1, link='') %}
+<a class="card cat-{{ event.category.slug }}" href="/events/{{ event.slug }}{{ link }}">
+  <div class="card-top">{{ picture(event) }}{% if event.poster or event.cover %}<span class="date-badge" aria-hidden="true"><b>{{ (event.starts_at|local).day }}</b>{{ (event.starts_at|local).strftime('%b') }}</span>{% endif %}</div>
+  <div class="card-body">
+    <span class="tag">{{ event.category.name }}</span> {{ state_tag(event) }}
+    <h3>{{ event.title }}</h3>
+    <p>{{ event|event_when }}</p>
+    {% if event.venue %}<p class="muted">{{ event.venue }}</p>{% endif %}
+    {% if event.organiser %}<p class="muted">{{ event.organiser.name }}</p>{% endif %}
+    {% if dates > 1 %}<p class="card-series">Series with {{ dates }} dates</p>{% endif %}
+  </div>
+</a>
+{% endmacro %}
+{% macro card_grid(rows, link='') %}<div class="grid">{% for e, dates in rows %}{{ event_card(e, dates, link) }}{% endfor %}</div>{% endmacro %}

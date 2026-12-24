@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% block title %}Certificate: {{ r.event.title }}{% endblock %}{% block body_class %}printable{% endblock %}
+{% block main %}<div class="wrap section"><div class="actions no-print"><a class="btn btn-quiet" href="/my-events">Back to My events</a><button class="btn btn-navy" type="button" data-print hidden>Print or save as PDF</button></div>
+<article class="certificate"><img src="{{ asset('img/icon.svg') }}" alt="" width="64" height="64"><p class="cert-uni">{{ site.university_name }}</p>
+<h1>Certificate of {{ 'Achievement' if result else 'Participation' }}</h1><p>This certifies that</p><p class="cert-name">{{ r.participant.full_name }}</p>
+<p>{% if result %}{% if result.award %}received <strong>{{ result.award }}</strong>{% if result.rank %}, rank {{ result.rank }},{% endif %}{% else %}achieved <strong>rank {{ result.rank }}</strong>{% endif %} in{% else %}took part in{% endif %}</p>
+<p class="cert-event">{{ r.event.title }}</p><p>{% if r.event.organiser %}organised by {{ r.event.organiser.name }}, {% endif %}{{ (r.event.starts_at|local).strftime('%d %B %Y') }}</p><p class="cert-code">Certificate number {{ r.code }}</p></article></div>{% endblock %}

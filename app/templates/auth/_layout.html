@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block body_class %}auth{% endblock %}
+{% block main %}
+<div class="auth-split">
+  <div class="auth-photo"><img src="{{ asset('img/campus-1600.webp') }}" srcset="{{ asset('img/campus-800.webp') }} 800w, {{ asset('img/campus-1600.webp') }} 1600w" sizes="(min-width: 900px) 55vw, 1px" alt=""><p>One account for every event on campus.</p></div>
+  <div class="auth-panel"><div class="auth-card">{% block card %}{% endblock %}</div></div>
+</div>
+{% endblock %}

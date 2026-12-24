@@ -1,0 +1,11 @@
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import status_tag, pager %}
+{% block title %}Events{% endblock %}
+{% block content %}
+<div class="title-row"><h1>Events</h1><a class="btn btn-gold btn-small push" href="/admin/events/new">Create event</a></div>
+<form class="filters" role="search"><label class="sr" for="q">Search events</label><input id="q" name="q" type="search" value="{{ q }}" placeholder="Search by title or venue">
+<label class="sr" for="status">Status</label><select id="status" name="status"><option value="">All statuses</option>{% for s in ['draft', 'published', 'cancelled', 'completed', 'archived'] %}<option value="{{ s }}"{% if s == chosen %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select><button class="btn btn-small btn-navy">Show</button></form>
+{% if rows %}<div class="table-wrap"><table><thead><tr><th>Event</th><th>When</th><th>Category</th><th>Seats taken</th><th>Status</th></tr></thead>
+<tbody>{% for e, taken in rows %}<tr><td class="wide"><a class="thumb-link" href="/admin/events/{{ e.id }}">{% if e.poster %}<img src="{{ e.poster.thumb_url }}" alt="" width="44" height="44" loading="lazy">{% else %}<span class="no-thumb" aria-hidden="true"></span>{% endif %}{{ e.title }}</a></td><td>{{ e|event_when }}</td><td>{{ e.category.name }}</td><td>{{ taken }} of {{ e.capacity }}</td><td>{{ status_tag(e) }}</td></tr>{% endfor %}</tbody></table></div>
+{{ pager(paging, {'q': q, 'status': chosen}|urlencode) }}
+{% else %}<p class="empty">No events match. <a href="/admin/events/new">Create an event</a></p>{% endif %}
+{% endblock %}

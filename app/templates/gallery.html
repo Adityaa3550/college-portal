@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% from '_event_card.html' import event_card %}{% from 'admin/_parts.html' import pager %}
+{% block title %}Photo galleries{% endblock %}
+{% block main %}<div class="wrap section"><h1>Photo galleries</h1>
+{% if rows %}<div class="grid albums">{% for e, _ in rows %}<a class="album" href="/events/{{ e.slug }}#photos"><img src="{{ e.cover.thumb_url }}" alt="{{ e.cover.alt_text }}" width="{{ e.cover.width }}" height="{{ e.cover.height }}" loading="lazy"><span><strong>{{ e.title }}</strong>{{ (e.starts_at|local).strftime('%b %Y') }}</span></a>{% endfor %}</div>{{ pager(paging, '') }}
+{% else %}<p class="empty">Photos appear here after events. <a href="/events">Browse events</a></p>{% endif %}</div>{% endblock %}

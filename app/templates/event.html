@@ -1,0 +1,37 @@
+{% extends 'base.html' %}{% from '_event_card.html' import picture, state_tag %}{% from 'admin/_parts.html' import csrf_field %}
+{% block title %}{{ event.title }}{% endblock %}{% block description %}{{ event.description[:150] or event|event_when }}{% endblock %}
+{% block head %}<meta property="og:title" content="{{ event.title }}"><meta property="og:type" content="website"><meta property="og:url" content="{{ event_url(event) }}">{% set photo = event.poster or event.cover %}{% if photo %}<meta property="og:image" content="{{ photo.url if photo.url.startswith('http') else site.base_url ~ photo.url }}">{% endif %}{% endblock %}
+{% macro act(value, label, style, confirm='') %}<form method="post" action="/events/{{ event.slug }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf_field(csrf) }}<button class="btn {{ style }}" name="action" value="{{ value }}">{{ label }}</button></form>{% endmacro %}
+{% block main %}
+{% if preview %}<div class="preview-bar"><div class="wrap">Preview. This is how the page {{ "looks" if event.status != "draft" else "will look once published" }}. <a href="/admin/events/{{ event.id }}">Back to editing</a></div></div>{% endif %}
+<article class="wrap section event cat-{{ event.category.slug }}">
+  <div class="event-pic">{{ picture(event, True) }}</div>
+  <div class="event-info">
+    <span class="tag">{{ event.category.name }}</span> {% if event.is_competition %}<span class="tag tag-amber">Competition</span>{% endif %}
+    {% if is_past and event.status != 'cancelled' %}<span class="tag tag-grey">Finished</span>{% else %}{{ state_tag(event) }}{% endif %}
+    <h1>{{ event.title }}</h1>
+    <dl class="facts">
+      <div><dt>When</dt><dd>{{ event|event_when }}</dd></div>
+      {% if event.venue %}<div><dt>Where</dt><dd>{{ event.venue }}</dd></div>{% endif %}
+      {% if event.organiser %}<div><dt>Organiser</dt><dd><a href="/community/{{ event.organiser.slug }}">{{ event.organiser.name }}</a></dd></div>{% endif %}
+      {% if open %}<div><dt>Seats left</dt><dd>{% if seats_left %}{{ seats_left }} of {{ event.capacity }}{% else %}Full{{ '. You can join the waitlist.' if not mine }}{% endif %}</dd></div>
+      {% if event.registration_deadline %}<div><dt>Register by</dt><dd>{{ (closes|local).strftime('%d %b %Y') }}, {{ closes|clock }}</dd></div>{% endif %}{% endif %}
+    </dl>
+    {% if not preview %}
+    {% if mine %}<p class="mine"><strong>{% if mine.status == 'waitlisted' %}You're number {{ place }} on the waitlist{% else %}{{ 'You were registered' if is_past else "You're registered" }}{% endif %}</strong><br>Your code is <code>{{ mine.code }}</code></p>{% endif %}
+    <div class="actions event-actions">
+      {% if open and not mine %}{% if user %}{{ act('register', 'Register' if seats_left else 'Join the waitlist', 'btn-gold') }}{% else %}<a class="btn btn-gold" href="/login?next=/events/{{ event.slug }}">Sign in to register</a>{% endif %}{% endif %}
+      {% if user %}{{ act('unsave' if saved else 'save', 'Saved' if saved else 'Save', 'btn-on' if saved else 'btn-quiet') }}{% endif %}
+      <button class="btn btn-quiet" type="button" data-share="{{ event_url(event) }}" data-title="{{ event.title }}" hidden>Share</button>
+      {% if mine and not is_past and not is_live(event) and event.status == 'published' %}{{ act('cancel', 'Cancel my registration', 'btn-danger', 'Cancel your registration? Your seat goes to the next person.') }}{% endif %}
+    </div>
+    {% if not open and not is_past and event.status == 'published' and not mine %}<p class="muted">Registration is closed.</p>{% endif %}
+    {% if not is_past and event.status != 'cancelled' %}<p>Add to calendar: <a href="{{ google }}" rel="noopener" target="_blank">Google Calendar</a> or <a href="/events/{{ event.slug }}/calendar.ics">Apple and Outlook</a></p>{% endif %}
+    {% endif %}
+  </div>
+  {% if event.description %}<div class="event-about"><h2>About</h2><p class="lead pre">{{ event.description }}</p></div>{% endif %}
+</article>
+{% if results %}<section class="wrap section" id="results"><h2>Results</h2><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Name</th><th>Award</th></tr></thead><tbody>{% for r in results %}<tr><td>{{ r.rank or '' }}</td><td>{{ r.full_name }}</td><td>{{ r.award }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% if gallery %}<section class="wrap section" id="photos"><h2>Photos</h2><div class="gallery">{% for p in gallery %}<figure><a href="{{ p.url }}"><img src="{{ p.thumb_url }}" alt="{{ p.alt_text }}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"></a>{% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}</figure>{% endfor %}</div></section>{% endif %}
+{% if event.series %}<section class="wrap section"><div class="title-row"><h2>More from {{ event.series }}</h2><a class="push" href="/events?{{ {'series': event.series}|urlencode }}">See every date</a></div>{% if dates %}<ul class="date-list">{% for e in dates %}<li><a href="/events/{{ e.slug }}">{{ e|event_when }}</a> {{ state_tag(e) }}</li>{% endfor %}</ul>{% else %}<p class="muted">No other upcoming dates.</p>{% endif %}</section>{% endif %}
+{% endblock %}

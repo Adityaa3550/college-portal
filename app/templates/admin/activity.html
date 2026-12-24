@@ -1,0 +1,6 @@
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import activity_table, pager %}
+{% block title %}Activity log{% endblock %}
+{% block content %}<h1>Activity log</h1>
+<form class="filters" role="search"><label class="sr" for="q">Search activity</label><input id="q" name="q" type="search" value="{{ q }}" placeholder="Search by person, action or detail"><button class="btn btn-small btn-navy">Search</button></form>
+{{ activity_table(activity) }}{{ pager(paging, {'q': q}|urlencode) }}
+<details class="panel"><summary>Connection check</summary><p>The site sees your address as <code>{{ seen_as }}</code>. Sign-in limits use it, so on the live site it must be your own public address.</p>{% if forwarded %}<p>Addresses passed on by the host, in order: <code>{{ forwarded }}</code></p>{% endif %}<p class="muted">If it is wrong, follow "Check the visitor address" in the deployment guide.</p></details>{% endblock %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% from '_event_card.html' import card_grid %}{% from 'admin/_parts.html' import pager %}
+{% block title %}{{ chosen.series or 'Events' }}{% endblock %}
+{% macro options(name, label, items) %}<div><label for="{{ name }}">{{ label }}</label><select id="{{ name }}" name="{{ name }}"><option value="">All</option>{% for i in items %}<option value="{{ i.slug }}"{% if chosen.get(name) == i.slug %} selected{% endif %}>{{ i.name }}</option>{% endfor %}</select></div>{% endmacro %}
+{% macro url(extra) %}/events?{{ dict(chosen, **extra)|urlencode }}{% endmacro %}
+{% block main %}<div class="wrap section">
+<div class="title-row"><h1>{{ chosen.series or 'Events' }}</h1><nav class="switch push" aria-label="View"><a href="{{ url({}) }}"{% if view == 'list' %} aria-current="page"{% endif %}>List</a><a href="{{ url({'view': 'calendar'}) }}"{% if view == 'calendar' %} aria-current="page"{% endif %}>Calendar</a></nav></div>
+<form class="panel filters wrap-row" action="/events" role="search">
+  {% if view == 'calendar' %}<input type="hidden" name="view" value="calendar"><input type="hidden" name="month" value="{{ month.strftime('%Y-%m') }}">{% elif tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+  {% if chosen.series %}<input type="hidden" name="series" value="{{ chosen.series }}">{% endif %}
+  <div class="grow"><label for="q">Search</label><input id="q" name="q" type="search" maxlength="80" value="{{ chosen.q or '' }}" placeholder="Title, venue or organiser"></div>
+  {{ options('school', 'School', schools) }}{{ options('club', 'Club or student affairs', clubs) }}{{ options('category', 'Category', categories) }}
+  <button class="btn btn-navy">Search</button>{% if chosen %}<a class="btn btn-quiet" href="/events{{ '?view=calendar' if view == 'calendar' }}">Clear</a>{% endif %}
+</form>
+{% if view == 'calendar' %}
+<div class="month-head"><a class="btn btn-small btn-quiet" href="{{ url({'view': 'calendar', 'month': before}) }}">Previous</a><h2>{{ month.strftime('%B %Y') }}</h2><a class="btn btn-small btn-quiet" href="{{ url({'view': 'calendar', 'month': after}) }}">Next</a></div>
+{% set found = namespace(n=0) %}
+<div class="month"><div class="month-days" aria-hidden="true">{% for d in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}<span>{{ d }}</span>{% endfor %}</div>
+<ol>{% for week in weeks %}{% for day, items in week %}{% if day.month == month.month %}{% set found.n = found.n + items|length %}{% endif %}<li class="{{ 'quiet ' if not items }}{{ 'outside ' if day.month != month.month }}{{ 'is-today' if day == today }}"><time datetime="{{ day }}"><span class="long">{{ day.strftime('%a') }} </span>{{ day.day }}<span class="long"> {{ day.strftime('%b') }}</span></time>{% for e in items %}<a class="chip cat-{{ e.category.slug }}{% if e.status == 'cancelled' %} off{% endif %}" href="/events/{{ e.slug }}"><strong>{{ e.title }}</strong>{% if e.status == 'cancelled' %}<span>Cancelled</span>{% elif e.time_known and (e.starts_at|local).date() == day %}<span>{{ e.starts_at|clock }}</span>{% endif %}</a>{% endfor %}</li>{% endfor %}{% endfor %}</ol></div>
+{% if not found.n %}<p class="empty">No events in {{ month.strftime('%B %Y') }}{{ ' match your search' if chosen }}.</p>{% endif %}
+{% else %}
+<nav class="page-tabs" aria-label="When">{% for key, label in [('upcoming', 'Upcoming'), ('past', 'Live and past')] %}<a href="{{ url({'tab': key}) }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }} ({{ counts[key] }})</a>{% endfor %}</nav>
+{% if rows %}<h2 class="sr">{{ "Upcoming events" if tab == "upcoming" else "Live and past events" }}</h2>{{ card_grid(rows) }}{{ pager(paging, dict(chosen, tab=tab)|urlencode) }}
+{% else %}<p class="empty">{% if chosen %}No events match. <a href="/events">Clear the search</a>{% else %}Nothing here yet. New events appear as soon as they are published.{% endif %}</p>{% endif %}
+{% endif %}</div>{% endblock %}

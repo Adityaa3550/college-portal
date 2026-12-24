@@ -1,0 +1,9 @@
+{% extends 'auth/_layout.html' %}
+{% block title %}Check your email{% endblock %}
+{% block card %}
+<h1>Check your email</h1>
+<p>If <strong>{{ email }}</strong> can be used here, a message with your next step is on its way.</p>
+<p class="muted">Nothing after a few minutes? Check your spam folder, or make sure the address is right and try again.</p>
+{% if not site.production and not site.smtp_host %}<p class="dev">Development mode: no email is sent. Open the newest file in <code>var/outbox</code> to find the link.</p>{% endif %}
+<p class="after"><a href="/login">Back to sign in</a></p>
+{% endblock %}

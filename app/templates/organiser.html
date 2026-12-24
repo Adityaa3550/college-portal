@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% from '_event_card.html' import card_grid %}
+{% block title %}{{ organiser.name }}{% endblock %}
+{% block main %}{% set lead = (upcoming or past)[0][0] if upcoming or past else none %}{% set photo = lead.poster or lead.cover if lead else none %}
+<div class="org-head{% if photo %} has-photo{% endif %}">{% if photo %}<img src="{{ photo.url }}" alt="" width="{{ photo.width }}" height="{{ photo.height }}">{% endif %}<div class="wrap"><p><a href="/community">Campus community</a></p><h1>{{ organiser.name }}</h1><span class="tag">{{ kind }}</span>{% if organiser.description %}<p class="lead pre">{{ organiser.description }}</p>{% endif %}</div></div>
+{% if upcoming %}<section class="wrap section"><h2>Upcoming events</h2>{{ card_grid(upcoming) }}</section>{% endif %}
+{% if past %}<section class="wrap section"><h2>Past events</h2>{{ card_grid(past) }}</section>{% endif %}
+{% if upcoming or past %}<p class="wrap"><a href="/events?{{ {'school' if organiser.kind == 'school' else 'club': organiser.slug}|urlencode }}">Search all their events</a></p>
+{% else %}<div class="wrap section"><p class="empty">No events yet.</p></div>{% endif %}{% endblock %}

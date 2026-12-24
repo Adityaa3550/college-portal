@@ -1,0 +1,8 @@
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import activity_table %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="title-row"><h1>Overview</h1><a class="btn btn-gold btn-small push" href="/admin/events/new">Create event</a></div>
+<dl class="stats">{% for label, value in stats %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+{% if unfinished %}<section class="panel"><h2>Finished, but not marked completed</h2><p class="muted">Take attendance and add results, then mark each one completed.</p><ul class="plain">{% for e in unfinished %}<li><a href="/admin/events/{{ e.id }}/people">{{ e.title }}</a> <span class="muted">{{ e|event_when }}</span></li>{% endfor %}</ul></section>{% endif %}
+<h2>Recent activity</h2>{{ activity_table(activity) }}<p class="after"><a href="/admin/activity">See all activity</a></p>
+{% endblock %}

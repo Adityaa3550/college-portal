@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · {{ site.portal_name }}</title>
+  <meta name="description" content="{% block description %}Events, clubs and campus life at {{ site.university_name }}.{% endblock %}">
+  <meta name="theme-color" content="#0f1f3d">
+  <link rel="preload" href="{{ asset('fonts/outfit-latin-wght-normal.woff2').split('?')[0] }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ asset('css/site.css') }}">
+  <link rel="icon" href="{{ asset('img/icon.svg') }}" type="image/svg+xml">
+  <script src="{{ asset('js/site.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
+{% set path = request.url.path %}
+{% macro link(href, label) %}<a href="{{ href }}"{% if path == href %} aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="/"><img src="{{ asset('img/icon.svg') }}" alt="" width="36" height="36">{{ site.portal_name }}</a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+    <nav id="menu" class="menu" aria-label="Main">
+      {{ link('/', 'Home') }}
+      {% for href, label in [('/events', 'Events'), ('/community', 'Community'), ('/gallery', 'Photos')] %}<a href="{{ href }}"{% if path.startswith(href) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+      {% if user %}<a href="/my-events"{% if path.startswith('/my-events') %} aria-current="page"{% endif %}>My events</a>{% endif %}
+      {% if user and user.role == 'admin' %}<a href="/admin"{% if path.startswith('/admin') %} aria-current="page"{% endif %}>Admin</a>{% endif %}
+      <span class="menu-end">
+      {% if user %}
+        <span class="who">{{ user.full_name }}</span>
+        <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn btn-quiet btn-small">Sign out</button></form>
+      {% else %}
+        {{ link('/login', 'Sign in') }}<a class="btn btn-gold btn-small" href="/signup">Create account</a>
+      {% endif %}
+      </span>
+    </nav>
+  </div>
+</header>
+{% if message %}<div class="notice wrap" role="status">{{ message }}</div>{% endif %}
+<main id="main">{% block main %}{% endblock %}</main>
+<footer class="footer"><div class="wrap"><strong>{{ site.university_name }}</strong><span>Campus events, clubs and results in one place.</span></div></footer>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{% macro csrf_field(csrf) %}<input type="hidden" name="csrf_token" value="{{ csrf }}">{% endmacro %}
+{% macro status_tag(event) %}{% if event.archived_at %}<span class="tag tag-grey">Archived</span>{% endif %} <span class="tag {{ {'draft': 'tag-amber', 'published': 'tag-green', 'cancelled': 'tag-red', 'completed': 'tag-grey'}[event.status] }}">{{ event.status|capitalize }}</span>{% endmacro %}
+{% macro action(url, value, label, csrf, style='btn-quiet', confirm='') %}<form method="post" action="{{ url }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf_field(csrf) }}<input type="hidden" name="action" value="{{ value }}"><button class="btn btn-small {{ style }}">{{ label }}</button></form>{% endmacro %}
+{% macro pager(paging, query) %}{% if paging.last > 1 %}<nav class="pager" aria-label="Pages">{% if paging.page > 1 %}<a href="?{{ query }}&p={{ paging.page - 1 }}">Previous</a>{% endif %}<span>Page {{ paging.page }} of {{ paging.last }}</span>{% if paging.page < paging.last %}<a href="?{{ query }}&p={{ paging.page + 1 }}">Next</a>{% endif %}</nav>{% endif %}{% endmacro %}
+{% macro activity_table(activity) %}<div class="table-wrap"><table>
+<thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
+<tbody>{% for a in activity %}<tr><td>{{ (a.at|local).strftime('%d %b %Y, %H:%M') }}</td><td>{{ a.user.full_name if a.user else 'System' }}</td><td>{{ a.action.replace('.', ': ').replace('_', ' ')|capitalize }}</td><td class="wide">{{ a.detail }}</td></tr>{% else %}<tr><td colspan="4">Nothing found.</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+{% macro event_head(event, tab, csrf) %}
+<p class="crumb"><a href="/admin/events">Events</a></p>
+<div class="title-row"><h1>{{ event.title }}</h1>{{ status_tag(event) }}</div>
+<p class="muted">{{ event|event_when }}{% if event.venue %}, {{ event.venue }}{% endif %}</p>
+<div class="actions tight">
+  <a class="btn btn-small btn-quiet" href="/admin/events/{{ event.id }}/preview">Preview</a>
+  {% set url = '/admin/events/%d/status'|format(event.id) %}
+  {% if event.archived_at %}{{ action(url, 'restore', 'Restore', csrf) }}
+  {% else %}
+  {% if event.status == 'draft' %}{{ action(url, 'publish', 'Publish', csrf, 'btn-gold') }}{% endif %}
+  {% if event.status == 'cancelled' %}{{ action(url, 'publish', 'Publish again', csrf) }}{% endif %}
+  {% if event.status == 'completed' %}{{ action(url, 'reopen', 'Reopen', csrf) }}{% endif %}
+  {% if event.status == 'published' %}{{ action(url, 'complete', 'Mark completed', csrf) }}{{ action(url, 'unpublish', 'Back to draft', csrf) }}{{ action(url, 'cancel', 'Cancel event', csrf, 'btn-danger', 'Cancel this event? It stays public, marked as cancelled.') }}{% endif %}
+  <form method="post" action="/admin/events/{{ event.id }}/duplicate">{{ csrf_field(csrf) }}<button class="btn btn-small btn-quiet">Duplicate</button></form>
+  {{ action(url, 'archive', 'Archive', csrf, 'btn-quiet', 'Archive this event? It disappears from the public site. You can restore it later.') }}
+  {% endif %}
+</div>
+<nav class="page-tabs" aria-label="Event">{% for key, path, label in [('details', '', 'Details'), ('photos', '/photos', 'Photos'), ('people', '/people', 'People and results')] %}<a href="/admin/events/{{ event.id }}{{ path }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% endmacro %}
