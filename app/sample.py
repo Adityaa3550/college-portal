@@ -14,6 +14,7 @@ from .config import get_settings
 from .models import (Category, DataImport, Event, Feedback, Organiser, Participant, Photo, Registration, Result)
 from .services import images
 from .services.accounts import record
+from .security import utcnow
 from .web import today
 
 NAME, KEY = "Sample data", "sample-"
@@ -140,7 +141,8 @@ def _picture(db: Session, event: Event, file: str, kind: str = "poster", positio
     motif = file.split("-")[0]
     db.add(Photo(event_id=event.id, kind=kind, storage_key=key, url=url, thumb_url=thumb_url, width=width,
                  height=height, alt_text=f"Illustration of {WORDS[motif]}", position=position,
-                 caption=CAPTIONS[motif] if kind == "gallery" else "", is_cover=kind == "gallery" and position == 0))
+                 caption=CAPTIONS[motif] if kind == "gallery" else "", is_cover=kind == "gallery" and position == 0,
+                 created_at=min(event.ends_at, utcnow())))
 
 
 def find(db: Session) -> DataImport | None:

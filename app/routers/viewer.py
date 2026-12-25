@@ -9,7 +9,7 @@ from ..models import Event, Feedback, Participant, Registration, Result, SavedEv
 from ..security import signed_in, utcnow
 from ..services import registrations
 from ..services.accounts import link_past_records, record
-from ..services.listing import CARD, VISIBLE, is_open, is_over
+from ..services.listing import CARD, VISIBLE, is_open, is_over, photo_counts
 from ..services.mailer import notify_seats
 from ..web import go, page
 from .site import find_event
@@ -95,7 +95,8 @@ def my_events(request: Request, user: User = Depends(signed_in), db: Session = D
             history.append((row, result, feedback, earned_certificate(row, result), can_review(row)))
     saved = db.scalars(select(Event).join(SavedEvent, SavedEvent.event_id == Event.id).options(*CARD)
                        .where(SavedEvent.user_id == user.id, *VISIBLE).order_by(Event.starts_at)).all()
-    return page(request, "my_events.html", coming=coming, history=history, saved=saved, now=utcnow())
+    return page(request, "my_events.html", coming=coming, history=history, saved=saved, now=utcnow(),
+                photos=photo_counts(db, [row[0].event_id for row in history]))
 
 
 def own_row(db: Session, user: User, registration_id: int):

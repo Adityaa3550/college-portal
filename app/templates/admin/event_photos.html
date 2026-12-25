@@ -1,4 +1,4 @@
-{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import event_head, csrf_field, action %}
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import event_head, csrf_field, action, photo_picker %}
 {% block title %}Photos: {{ event.title }}{% endblock %}
 {% block content %}
 {{ event_head(event, 'photos', csrf) }}
@@ -13,9 +13,7 @@
 </section>
 <section class="panel form"><h2>Gallery</h2><p class="muted">JPG, PNG or WebP, up to 10 MB each. Location data is removed.</p>
   <form method="post" enctype="multipart/form-data" action="/admin/events/{{ event.id }}/photos" id="gallery-form">{{ csrf_field(csrf) }}<input type="hidden" name="kind" value="gallery">
-    <label class="drop" for="gallery-file"><strong>Drop photos here</strong><span>or choose files</span><input id="gallery-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-    <div id="queue" class="queue" aria-live="polite"></div>
-    <div class="no-js"><label for="gallery-alt">Describe the photo</label><input id="gallery-alt" name="alt_text" maxlength="250" required><label for="gallery-caption">Caption (optional)</label><input id="gallery-caption" name="caption" maxlength="300"></div>
+    {{ photo_picker(csrf) }}
     <button class="btn btn-navy" id="gallery-send">Upload</button></form>
 </section>
 {% if gallery %}<p class="muted" id="order-status" role="status">Drag photos to reorder them, or use Earlier and Later.</p>

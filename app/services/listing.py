@@ -105,6 +105,22 @@ def gallery(db: Session, event_id: int) -> list[Photo]:
                       .order_by(Photo.position, Photo.id)).all()
 
 
+def latest_photos(db: Session, limit: int = 9, per_event: int = 2) -> list[Photo]:
+    """The newest gallery photos the public may see, with only a few from each event."""
+    ranked = (select(Photo.id, func.row_number().over(partition_by=Photo.event_id, order_by=(
+        Photo.is_cover.desc(), Photo.created_at.desc(), Photo.id.desc())).label("n"))
+        .join(Event, Event.id == Photo.event_id).where(*VISIBLE, Photo.kind == "gallery").subquery())
+    return db.scalars(select(Photo).join(ranked, ranked.c.id == Photo.id).where(ranked.c.n <= per_event)
+                      .options(joinedload(Photo.event)).order_by(Photo.created_at.desc(), Photo.id.desc()).limit(limit)).all()
+
+
+def photo_counts(db: Session, event_ids) -> dict[int, tuple[int, bool]]:
+    """For each event: how many gallery photos it has, and whether any were posted in the last 7 days."""
+    return {e: (n, new) for e, n, new in db.execute(
+        select(Photo.event_id, func.count(), func.max(Photo.created_at) > func.now() - timedelta(days=7))
+        .where(Photo.event_id.in_(list(event_ids)), Photo.kind == "gallery").group_by(Photo.event_id))}
+
+
 def event_details(db: Session, event: Event, user: User | None) -> dict:
     taken = db.scalar(select(func.count()).select_from(Registration).where(
         Registration.event_id == event.id, Registration.status == "confirmed"))

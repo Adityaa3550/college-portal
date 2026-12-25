@@ -4,7 +4,7 @@
 {% block main %}
 <div class="wrap admin-shell">
   <nav class="side" aria-label="Admin">
-    {{ sub('/admin', 'Overview') }}{{ sub('/admin/events', 'Events') }}{{ sub('/admin/imports', 'Excel import') }}{{ sub('/admin/analytics', 'Analytics') }}{{ sub('/admin/people', 'People') }}{{ sub('/admin/setup', 'Schools and clubs') }}{{ sub('/admin/activity', 'Activity log') }}
+    {{ sub('/admin', 'Overview') }}{{ sub('/admin/events', 'Events') }}{{ sub('/admin/photos', 'Photos') }}{{ sub('/admin/imports', 'Excel import') }}{{ sub('/admin/analytics', 'Analytics') }}{{ sub('/admin/people', 'People') }}{{ sub('/admin/setup', 'Schools and clubs') }}{{ sub('/admin/activity', 'Activity log') }}
   </nav>
   <div class="admin-main">{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}{% block content %}{% endblock %}</div>
 </div>

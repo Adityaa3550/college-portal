@@ -24,3 +24,7 @@
 </div>
 <nav class="page-tabs" aria-label="Event">{% for key, path, label in [('details', '', 'Details'), ('photos', '/photos', 'Photos'), ('people', '/people', 'People and results')] %}<a href="/admin/events/{{ event.id }}{{ path }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {% endmacro %}
+{% macro photo_picker(csrf) %}<label class="drop" for="gallery-file"><strong>Drop photos here</strong><span>or choose files</span><input id="gallery-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+    <div id="same" class="two" hidden><div><label for="same-alt_text">Description for every photo</label><input id="same-alt_text" data-same="alt_text" maxlength="250"></div><div><label for="same-caption">Caption for every photo (optional)</label><input id="same-caption" data-same="caption" maxlength="300"></div><p class="hint">Fills in the photos below. You can still change each one.</p></div>
+    <div id="queue" class="queue" aria-live="polite"></div>
+    <div class="no-js"><label for="gallery-alt">Describe the photo</label><input id="gallery-alt" name="alt_text" maxlength="250" required><label for="gallery-caption">Caption (optional)</label><input id="gallery-caption" name="caption" maxlength="300"></div>{% endmacro %}

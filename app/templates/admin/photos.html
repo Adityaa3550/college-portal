@@ -1,0 +1,16 @@
+{% extends 'admin/_layout.html' %}{% from 'admin/_parts.html' import csrf_field, photo_picker %}
+{% block title %}Post photos{% endblock %}
+{% macro choice(e) %}<option value="{{ e.id }}"{% if picked and picked.id == e.id %} selected{% endif %}>{{ e.title }}, {{ (e.starts_at|local).strftime('%d %b %Y') }}{{ ' (draft)' if e.status == 'draft' }}</option>{% endmacro %}
+{% block content %}
+<h1>Photos</h1>
+{% if posted and picked %}<section class="panel posted"><p>Posted to <strong>{{ picked.title }}</strong>. {% if picked.status == 'draft' or picked.archived_at %}Visitors will see the photos once the event is published.{% else %}Everyone can see them now.{% endif %}</p><div class="actions">{% if picked.status != 'draft' and not picked.archived_at %}<a class="btn btn-small btn-navy" href="/events/{{ picked.slug }}#photos">See them on the site</a>{% endif %}<a class="btn btn-small btn-quiet" href="/admin/events/{{ picked.id }}/photos">Reorder, edit or delete</a></div></section>{% endif %}
+{% if events %}<section class="panel form"><h2>Post event photos</h2><p class="muted">Only admins can post. JPG, PNG or WebP, up to 10 MB each. Location data is removed.</p>
+  <form method="post" enctype="multipart/form-data" action="/admin/photos" id="gallery-form" data-done="/admin/photos?m=posted&amp;event=">{{ csrf_field(csrf) }}
+    <label for="event-id">Event</label><select id="event-id" name="event_id" required><option value="">Choose an event</option>
+      <optgroup label="Already started">{% for e, past in events if past %}{{ choice(e) }}{% endfor %}</optgroup><optgroup label="Coming up">{% for e, past in events if not past %}{{ choice(e) }}{% endfor %}</optgroup></select>
+    <div class="gap">{{ photo_picker(csrf) }}</div>
+    <button class="btn btn-gold" id="gallery-send">Post photos</button></form>
+</section>{% else %}<p class="empty">Photos belong to an event. <a href="/admin/events/new">Create an event</a> first.</p>{% endif %}
+{% if waiting %}<h2>Finished events without photos</h2><ul class="waiting">{% for e in waiting %}<li><a class="panel" href="/admin/photos?event={{ e.id }}">{% if e.poster %}<img src="{{ e.poster.thumb_url }}" alt="" width="64" height="64" loading="lazy">{% else %}<span class="no-thumb" aria-hidden="true"></span>{% endif %}<span><strong>{{ e.title }}</strong><span class="muted">{{ (e.starts_at|local).strftime('%d %b %Y') }}</span></span></a></li>{% endfor %}</ul>{% endif %}
+{% if recent %}<h2>Recently posted</h2><ul class="recent-photos">{% for p in recent %}<li><a href="/admin/events/{{ p.event_id }}/photos"><img src="{{ p.thumb_url }}" alt="{{ p.alt_text }}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"><span>{{ p.event.title }}</span></a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

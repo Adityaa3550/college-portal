@@ -24,6 +24,7 @@ MESSAGES = {
     "welcome": "You're signed in. Welcome!",
     "invited": "Invitation sent.",
     "saved": "Saved.",
+    "posted": "Photos posted.",
     "created": "Draft created. Add a poster, preview it, then publish.",
     "copied": "Copy created as a draft. Check the dates before you publish.",
     "removed": "Removed.",

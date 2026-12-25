@@ -235,6 +235,42 @@ def test_gallery_cover_order_delete_and_poster(admin, db, make_event, media):
     assert count(db, Photo, Photo.kind == "poster") == 1 and len(list(media.iterdir())) == 6
 
 
+def test_post_photos_page(admin, db, make_event, media):
+    past = dict(starts_at=utcnow() - timedelta(days=3), ends_at=utcnow() - timedelta(days=3, hours=-2))
+    done, draft = make_event("robo-night", **past), make_event("secret-plan", status="draft")
+    html = admin.get("/admin/photos").text
+    assert "Finished events without photos" in html and f'value="{done.id}"' in html
+    token = admin.token("/admin/photos")
+
+    def post(event_id, data, alt="Two robots", **headers):
+        return admin.post("/admin/photos", files={"file": ("a.jpg", data, "image/jpeg")}, headers=headers,
+                          data={"event_id": event_id, "alt_text": alt, "caption": "Final lap", "csrf_token": token})
+
+    assert post(done.id, picture()).headers["location"] == f"/admin/photos?event={done.id}&m=posted"
+    assert post(draft.id, picture(), "Hidden stage", accept="application/json").json() == {"ok": True}
+    assert post(done.id, b"not a photo").status_code == 422 and post(done.id, picture(), alt=" ").status_code == 422
+    assert post(done.id, b"no", accept="application/json").json()["error"] and post(99999, picture()).status_code == 404
+    assert count(db, Photo) == 2 and count(db, ActivityLog, ActivityLog.action == "photo.gallery_added") == 2
+    assert "Finished events without photos" not in admin.get("/admin/photos").text
+    assert "Everyone can see them now" in admin.get(f"/admin/photos?event={done.id}&m=posted").text
+    admin.cookies.clear()  # a visitor sees the published event's photo and nothing from the draft
+    page = admin.get("/events/robo-night").text
+    assert "Two robots" in page and "Final lap" in page and "/admin/" not in page
+    gallery = admin.get("/gallery").text
+    assert "robo-night" in gallery and "New, 1 photo" in gallery and "secret-plan" not in gallery + admin.get("/").text
+
+
+def test_viewers_cannot_post_photos(browser, db, make_user, make_event, media):
+    make_user("viewer")
+    event = make_event("talk")
+    browser.sign_in("viewer")
+    for path in ("/admin/photos", f"/admin/events/{event.id}/photos"):
+        answer = browser.post(path, files={"file": ("a.jpg", picture(), "image/jpeg")},
+                              data={"event_id": event.id, "alt_text": "x", "csrf_token": browser.token("/")})
+        assert answer.status_code == 403
+    assert browser.get("/admin/photos").status_code == 403 and count(db, Photo) == 0 and not media.exists()
+
+
 # --- Excel import --------------------------------------------------------------------
 def workbook(rows):
     out = io.BytesIO()

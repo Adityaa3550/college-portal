@@ -37,6 +37,8 @@ Home, events (list and calendar), event pages, Campus Community and photo galler
 
 Sign in as an admin and open `/admin` to manage events, posters and galleries, registrations, the waitlist, attendance, results, Excel imports, accounts, schools and clubs, analytics and the activity log.
 
+To post photos of an event, open **Photos** in the admin panel (`/admin/photos`), choose the event and drop the pictures in. Only admins can post; everyone can see photos of published events.
+
 Photos are kept in `var/media` during development. In production set `CLOUDINARY_URL`, because the server's own disk is temporary.
 
 ## Sample data

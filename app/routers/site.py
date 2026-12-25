@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import KINDS, Category, Event, Organiser, Photo
@@ -25,11 +25,10 @@ def home(request: Request, db: Session = Depends(get_db)):
     upcoming = cards(db, *ahead)
     topics = db.execute(select(Category, func.count(Event.id)).join(Event).where(*VISIBLE)
                         .group_by(Category.id).order_by(func.count(Event.id).desc(), Category.name)).all()
-    moments = db.scalars(select(Photo).join(Event, Event.id == Photo.event_id).where(*VISIBLE, Photo.is_cover)
-                         .options(joinedload(Photo.event)).order_by(Event.starts_at.desc()).limit(5)).all()
     clubs = db.scalar(select(func.count(Event.organiser_id.distinct())).where(*VISIBLE))
     return page(request, "home.html", featured=listing.featured(db), week=week if any(week.values()) else None,
-                next_event=upcoming[0][0] if upcoming else None, upcoming=upcoming, topics=topics, moments=moments,
+                next_event=upcoming[0][0] if upcoming else None, upcoming=upcoming, topics=topics,
+                photos=listing.latest_photos(db),
                 totals=(sum(n for _, n in topics), clubs, len(topics)),
                 recent=cards(db, (Event.ends_at <= func.now()) | (Event.status == "completed"), newest_first=True))
 
@@ -115,8 +114,9 @@ def organiser(request: Request, slug: str, db: Session = Depends(get_db)):
 def galleries(request: Request, p: int = 1, db: Session = Depends(get_db)):
     has_photos = Event.cover.has()
     paging = pages(count_cards(db, has_photos, group=False), p, PER_PAGE)
-    return page(request, "gallery.html", paging=paging,
-                rows=cards(db, has_photos, newest_first=True, group=False, limit=PER_PAGE, offset=paging["offset"]))
+    rows = cards(db, has_photos, newest_first=True, group=False, limit=PER_PAGE, offset=paging["offset"])
+    return page(request, "gallery.html", paging=paging, rows=rows,
+                counts=listing.photo_counts(db, [e.id for e, _ in rows]))
 
 
 @router.get("/healthz")

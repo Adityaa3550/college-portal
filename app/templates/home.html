@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% from '_event_card.html' import card_grid, picture, state_tag %}
 {% block title %}Campus events{% endblock %}{% block body_class %}has-hero{% endblock %}
 {% block main %}
-<section class="hero">
+<section class="hero" data-parallax>
   <img class="hero-img" src="{{ asset('img/campus-1600.webp') }}" srcset="{{ asset('img/campus-800.webp') }} 800w, {{ asset('img/campus-1600.webp') }} 1600w" sizes="100vw" width="1600" height="666" alt="The {{ site.university_name }} campus" fetchpriority="high">
   <div class="wrap hero-in">
     <div class="hero-text">
@@ -10,7 +10,7 @@
       <div class="actions"><a class="btn btn-gold" href="/events">Browse events</a>{% if not user %}<a class="btn btn-glass" href="/signup">Create account</a>{% endif %}</div>
     </div>
     {% if featured %}<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Featured events">
-      <ul class="slides" tabindex="0" aria-label="Featured events">{% for e in featured %}<li class="slide cat-{{ e.category.slug }}">{{ picture(e) }}<div class="slide-body"><span class="tag">{{ e.category.name }}</span> {{ state_tag(e) }}<h2><a href="/events/{{ e.slug }}">{{ e.title }}</a></h2><p>{{ e|event_when }}{% if e.venue %}<br>{{ e.venue }}{% endif %}</p></div></li>{% endfor %}</ul>
+      <ul class="slides" data-depth tabindex="0" aria-label="Featured events">{% for e in featured %}<li><div class="slide cat-{{ e.category.slug }}">{{ picture(e) }}<div class="slide-body"><span class="tag">{{ e.category.name }}</span> {{ state_tag(e) }}<h2><a href="/events/{{ e.slug }}">{{ e.title }}</a></h2><p>{{ e|event_when }}{% if e.venue %}<br>{{ e.venue }}{% endif %}</p></div></div></li>{% endfor %}</ul>
       {% if featured|length > 1 %}<div class="slide-nav" hidden><button type="button" class="btn btn-small btn-glass" data-slide="-1">Previous</button><span data-count aria-live="polite">1 of {{ featured|length }}</span><button type="button" class="btn btn-small btn-glass" data-slide="1">Next</button></div>{% endif %}
     </div>{% endif %}
   </div>
@@ -24,6 +24,8 @@
 </section>
 {% if topics|length > 1 %}<section class="wrap section"><h2>Browse by interest</h2><ul class="topics">{% for c, n in topics %}<li><a class="topic cat-{{ c.slug }}" href="/events?category={{ c.slug|urlencode }}"><strong>{{ c.name }}</strong><span>{{ n }} event{{ '' if n == 1 else 's' }}</span></a></li>{% endfor %}</ul></section>{% endif %}
 {% if recent %}<section class="wrap section"><div class="title-row"><h2>Recent events</h2><a class="push" href="/events?tab=past">See all past events</a></div>{{ card_grid(recent) }}</section>{% endif %}
-{% if moments|length > 2 %}<section class="moments"><div class="wrap section"><div class="title-row"><h2>From the galleries</h2><a class="push" href="/gallery">See all photos</a></div><div class="mosaic">{% for p in moments %}<a class="album" href="/events/{{ p.event.slug }}#photos"><img src="{{ p.url if loop.first else p.thumb_url }}" alt="{{ p.alt_text }}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"><span><strong>{{ p.event.title }}</strong>{{ (p.event.starts_at|local).strftime('%b %Y') }}</span></a>{% endfor %}</div></div></section>{% endif %}
+{% if photos|length > 2 %}<section class="wall carousel" role="region" aria-roledescription="carousel" aria-label="Latest photos"><div class="wrap title-row"><h2>Latest photos</h2><a class="push" href="/gallery">See all photos</a></div>
+  <ul class="wall-row" data-depth data-start="2" tabindex="0" aria-label="Latest photos">{% for p in photos %}<li><a class="frame" href="/events/{{ p.event.slug }}#photos"><img src="{{ p.thumb_url }}" alt="{{ p.alt_text }}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"><span><strong>{{ p.event.title }}</strong>{{ (p.event.starts_at|local).strftime('%d %b %Y') }}</span></a></li>{% endfor %}</ul>
+  <div class="wrap slide-nav" hidden><button type="button" class="btn btn-small btn-glass" data-slide="-1">Previous</button><span data-count aria-live="polite">1 of {{ photos|length }}</span><button type="button" class="btn btn-small btn-glass" data-slide="1">Next</button></div></section>{% endif %}
 {% if not user %}<section class="wrap section"><div class="join"><div><h2>Never miss an event</h2><p>Create a free account to register, save events and collect certificates.</p></div><a class="btn btn-gold" href="/signup">Create account</a></div></section>{% endif %}
 {% endblock %}

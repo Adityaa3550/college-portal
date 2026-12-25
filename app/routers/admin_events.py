@@ -209,46 +209,90 @@ def photos(request: Request, event_id: int, db: Session = Depends(get_db)):
     return page(request, "admin/event_photos.html", event=find(db, event_id), gallery=gallery(db, event_id))
 
 
+def add_photo(db: Session, user, background: BackgroundTasks, event: Event, file: UploadFile, kind: str,
+              alt_text: str, caption: str) -> None:
+    """Checks and saves one photo. Raises BadImage with a message for the admin."""
+    alt = " ".join(alt_text.split())[:250]
+    if kind not in ("poster", "gallery"):
+        raise images.BadImage("Choose poster or gallery.")
+    if not alt:
+        raise images.BadImage("Describe the photo for people who can't see it.")
+    full, thumb, width, height = images.prepare(file.file.read(images.MAX_BYTES + 1))
+    key, url, thumb_url = images.store(full, thumb)
+    try:
+        lock(db, event.id)  # so two uploads can't both become the poster or the cover
+        if kind == "poster" and event.poster:
+            background.add_task(images.remove, event.poster.storage_key)
+            db.delete(event.poster)
+            db.flush()
+        last = db.execute(select(func.count(), func.coalesce(func.max(Photo.position), 0)).where(
+            Photo.event_id == event.id, Photo.kind == "gallery")).one()
+        db.add(Photo(event_id=event.id, kind=kind, storage_key=key, url=url, thumb_url=thumb_url, width=width,
+                     height=height, alt_text=alt, caption=" ".join(caption.split())[:300],
+                     position=last[1] + 1, is_cover=kind == "gallery" and last[0] == 0))
+        record(db, user, f"photo.{kind}_added", event.title)
+        db.commit()
+    except Exception:
+        images.remove(key)
+        raise
+
+
+def wants_json(request: Request) -> bool:
+    return "text/html" not in request.headers.get("accept", "")
+
+
 @router.post("/events/{event_id}/photos")
 def upload(request: Request, event_id: int, background: BackgroundTasks, file: UploadFile = File(),
            kind: str = Form("gallery"), alt_text: str = Form(""), caption: str = Form(""),
            db: Session = Depends(get_db)):
     """One photo per request. The page sends several in turn, so one bad file doesn't lose the rest."""
     event = find(db, event_id)
-    alt, script = " ".join(alt_text.split())[:250], "text/html" not in request.headers.get("accept", "")
-
-    def fail(message: str):
-        if script:
-            return JSONResponse({"error": message}, 422)
-        return page(request, "admin/event_photos.html", status=422, event=event,
-                    gallery=gallery(db, event_id), error=message)
-
-    if kind not in ("poster", "gallery"):
-        return fail("Choose poster or gallery.")
-    if not alt:
-        return fail("Describe the photo for people who can't see it.")
     try:
-        full, thumb, width, height = images.prepare(file.file.read(images.MAX_BYTES + 1))
+        add_photo(db, request.state.user, background, event, file, kind, alt_text, caption)
     except images.BadImage as problem:
-        return fail(str(problem))
-    key, url, thumb_url = images.store(full, thumb)
+        if wants_json(request):
+            return JSONResponse({"error": str(problem)}, 422)
+        return page(request, "admin/event_photos.html", status=422, event=event,
+                    gallery=gallery(db, event_id), error=str(problem))
+    return JSONResponse({"ok": True}) if wants_json(request) else go(f"/admin/events/{event_id}/photos?m=saved")
+
+
+def post_page(request: Request, db: Session, chosen: int | None, status: int = 200, error: str | None = None):
+    live, now = Event.archived_at.is_(None), func.now()
+    started = Event.starts_at <= now
+    # Events that have started come first, newest first: those are the ones people have photos of.
+    events = [(e, past) for e, past in db.execute(
+        select(Event, started).where(live).order_by(started.desc(), func.abs(func.extract("epoch", Event.starts_at - now)))
+        .limit(300))]
+    picked = db.get(Event, chosen) if chosen else None
+    if picked and not any(e.id == picked.id for e, _ in events):
+        events.insert(0, (picked, picked.starts_at <= db.scalar(select(now))))
+    waiting = db.scalars(select(Event).options(joinedload(Event.poster), joinedload(Event.category)).where(
+        live, Event.status.in_(("published", "completed")), Event.ends_at <= now,
+        ~select(Photo.id).where(Photo.event_id == Event.id, Photo.kind == "gallery").exists())
+        .order_by(Event.starts_at.desc()).limit(6)).all()
+    recent = db.scalars(select(Photo).join(Event, Event.id == Photo.event_id).options(joinedload(Photo.event))
+                        .where(live, Photo.kind == "gallery").order_by(Photo.created_at.desc(), Photo.id.desc()).limit(12)).all()
+    return page(request, "admin/photos.html", status=status, error=error, events=events, picked=picked,
+                waiting=waiting, recent=recent, posted=request.query_params.get("m") == "posted")
+
+
+@router.get("/photos")
+def post_photos(request: Request, event: str = "", db: Session = Depends(get_db)):
+    return post_page(request, db, int(event) if event.isascii() and event.isdigit() and len(event) < 9 else None)
+
+
+@router.post("/photos")
+def send_photo(request: Request, background: BackgroundTasks, event_id: int = Form(), file: UploadFile = File(),
+               alt_text: str = Form(""), caption: str = Form(""), db: Session = Depends(get_db)):
+    event = find(db, event_id)
     try:
-        lock(db, event_id)  # so two uploads can't both become the poster or the cover
-        if kind == "poster" and event.poster:
-            background.add_task(images.remove, event.poster.storage_key)
-            db.delete(event.poster)
-            db.flush()
-        last = db.execute(select(func.count(), func.coalesce(func.max(Photo.position), 0)).where(
-            Photo.event_id == event_id, Photo.kind == "gallery")).one()
-        db.add(Photo(event_id=event_id, kind=kind, storage_key=key, url=url, thumb_url=thumb_url, width=width,
-                     height=height, alt_text=alt, caption=" ".join(caption.split())[:300],
-                     position=last[1] + 1, is_cover=kind == "gallery" and last[0] == 0))
-        record(db, request.state.user, f"photo.{kind}_added", event.title)
-        db.commit()
-    except Exception:
-        images.remove(key)
-        raise
-    return JSONResponse({"ok": True}) if script else go(f"/admin/events/{event_id}/photos?m=saved")
+        add_photo(db, request.state.user, background, event, file, "gallery", alt_text, caption)
+    except images.BadImage as problem:
+        if wants_json(request):
+            return JSONResponse({"error": str(problem)}, 422)
+        return post_page(request, db, event_id, 422, str(problem))
+    return JSONResponse({"ok": True}) if wants_json(request) else go(f"/admin/photos?event={event_id}&m=posted")
 
 
 @router.post("/events/{event_id}/photos/order")

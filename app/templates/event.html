@@ -5,7 +5,7 @@
 {% block main %}
 {% if preview %}<div class="preview-bar"><div class="wrap">Preview. This is how the page {{ "looks" if event.status != "draft" else "will look once published" }}. <a href="/admin/events/{{ event.id }}">Back to editing</a></div></div>{% endif %}
 <article class="wrap section event cat-{{ event.category.slug }}">
-  <div class="event-pic">{{ picture(event, True) }}</div>
+  <div class="event-pic"><div class="stand">{{ picture(event, True) }}</div></div>
   <div class="event-info">
     <span class="tag">{{ event.category.name }}</span> {% if event.is_competition %}<span class="tag tag-amber">Competition</span>{% endif %}
     {% if is_past and event.status != 'cancelled' %}<span class="tag tag-grey">Finished</span>{% else %}{{ state_tag(event) }}{% endif %}
@@ -22,6 +22,7 @@
     <div class="actions event-actions">
       {% if open and not mine %}{% if user %}{{ act('register', 'Register' if seats_left else 'Join the waitlist', 'btn-gold') }}{% else %}<a class="btn btn-gold" href="/login?next=/events/{{ event.slug }}">Sign in to register</a>{% endif %}{% endif %}
       {% if user %}{{ act('unsave' if saved else 'save', 'Saved' if saved else 'Save', 'btn-on' if saved else 'btn-quiet') }}{% endif %}
+      {% if gallery %}<a class="btn btn-navy" href="#photos">See {{ gallery|length }} photo{{ '' if gallery|length == 1 else 's' }}</a>{% endif %}
       <button class="btn btn-quiet" type="button" data-share="{{ event_url(event) }}" data-title="{{ event.title }}" hidden>Share</button>
       {% if mine and not is_past and not is_live(event) and event.status == 'published' %}{{ act('cancel', 'Cancel my registration', 'btn-danger', 'Cancel your registration? Your seat goes to the next person.') }}{% endif %}
     </div>
@@ -32,6 +33,6 @@
   {% if event.description %}<div class="event-about"><h2>About</h2><p class="lead pre">{{ event.description }}</p></div>{% endif %}
 </article>
 {% if results %}<section class="wrap section" id="results"><h2>Results</h2><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Name</th><th>Award</th></tr></thead><tbody>{% for r in results %}<tr><td>{{ r.rank or '' }}</td><td>{{ r.full_name }}</td><td>{{ r.award }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
-{% if gallery %}<section class="wrap section" id="photos"><h2>Photos</h2><div class="gallery">{% for p in gallery %}<figure><a href="{{ p.url }}"><img src="{{ p.thumb_url }}" alt="{{ p.alt_text }}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"></a>{% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}</figure>{% endfor %}</div></section>{% endif %}
+{% if gallery %}<section class="wrap section" id="photos"><h2>Photos</h2><div class="gallery" data-lightbox>{% for p in gallery %}<figure><a href="{{ p.url }}"><img src="{{ p.thumb_url }}" alt="{{ p.alt_text }}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"></a>{% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}</figure>{% endfor %}</div></section>{% endif %}
 {% if event.series %}<section class="wrap section"><div class="title-row"><h2>More from {{ event.series }}</h2><a class="push" href="/events?{{ {'series': event.series}|urlencode }}">See every date</a></div>{% if dates %}<ul class="date-list">{% for e in dates %}<li><a href="/events/{{ e.slug }}">{{ e|event_when }}</a> {{ state_tag(e) }}</li>{% endfor %}</ul>{% else %}<p class="muted">No other upcoming dates.</p>{% endif %}</section>{% endif %}
 {% endblock %}

@@ -58,6 +58,9 @@ if (galleryForm) {
   const drop = galleryForm.querySelector('.drop');
   const queue = document.getElementById('queue');
   const send = document.getElementById('gallery-send');
+  const same = document.getElementById('same');
+  const refresh = () => { send.disabled = !waiting.size; same.hidden = waiting.size < 2; };
+  const event = document.getElementById('event-id');
   let nextId = 0;
   const waiting = new Map();
   galleryForm.querySelector('.no-js').remove();
@@ -69,6 +72,7 @@ if (galleryForm) {
     const wrap = document.createElement('div');
     const l = document.createElement('label');
     const i = document.createElement('input');
+    i.value = same.querySelector(`[data-same="${name}"]`).value;
     l.textContent = label;
     l.htmlFor = i.id = `${name}-${id}`;
     i.dataset.field = name;
@@ -94,13 +98,18 @@ if (galleryForm) {
       remove.type = 'button';
       remove.className = 'btn btn-small btn-quiet';
       remove.textContent = 'Remove';
-      remove.onclick = () => { waiting.delete(id); row.remove(); send.disabled = !waiting.size; };
+      remove.onclick = () => { waiting.delete(id); row.remove(); refresh(); };
       row.append(img, field(id, 'Describe the photo', 'alt_text', 250, true), field(id, 'Caption (optional)', 'caption', 300, false), remove, status);
       queue.append(row);
       waiting.set(id, { file, row, status });
     }
-    send.disabled = !waiting.size;
+    refresh();
   };
+  // One description or caption for every photo that hasn't been given its own.
+  same.addEventListener('input', (e) => {
+    queue.querySelectorAll(`[data-field="${e.target.dataset.same}"]`).forEach((i) => { if (!i.dataset.own) i.value = e.target.value; });
+  });
+  queue.addEventListener('input', (e) => { e.target.dataset.own = e.target.value ? '1' : ''; });
   picker.addEventListener('change', () => { add(picker.files); picker.value = ''; });
   for (const type of ['dragover', 'dragleave', 'drop']) {
     drop.addEventListener(type, (e) => {
@@ -116,6 +125,7 @@ if (galleryForm) {
       const body = new FormData();
       body.set('csrf_token', galleryForm.elements.csrf_token.value);
       body.set('kind', 'gallery');
+      if (event) body.set('event_id', event.value);
       body.set('file', item.file);
       item.row.querySelectorAll('[data-field]').forEach((i) => body.set(i.dataset.field, i.value));
       item.status.textContent = 'Uploading…';
@@ -130,7 +140,7 @@ if (galleryForm) {
         item.status.className = 'error';
       }
     }
-    if (waiting.size) send.disabled = false; else window.location.reload();
+    if (waiting.size) refresh(); else if (event) window.location = galleryForm.dataset.done + event.value; else window.location.reload();
   });
 }
 
@@ -169,23 +179,105 @@ if (grid) {
   });
 }
 
-document.querySelectorAll('.carousel').forEach((box) => {
-  const slides = box.querySelector('.slides');
-  const nav = box.querySelector('.slide-nav');
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Rows on a curve: each item learns how far it is from the middle (--d), and site.css turns it to match.
+document.querySelectorAll('[data-depth]').forEach((row) => {
+  const items = [...row.children];
+  const nav = row.parentElement.querySelector('.slide-nav');
+  const count = nav?.querySelector('[data-count]');
+  let current = 0;
+  let queued = false;
+  const place = () => {
+    queued = false;
+    const middle = row.scrollLeft + row.clientWidth / 2;
+    let nearest = Infinity;
+    items.forEach((item, i) => {
+      const d = Math.max(-2.5, Math.min(2.5, (item.offsetLeft + item.offsetWidth / 2 - middle) / item.offsetWidth));
+      item.style.setProperty('--d', d.toFixed(3));
+      item.style.setProperty('--away', Math.abs(d).toFixed(3));
+      item.style.zIndex = 10 - Math.round(Math.abs(d) * 3);
+      if (Math.abs(d) < nearest) { nearest = Math.abs(d); current = i; }
+    });
+    const text = `${current + 1} of ${items.length}`;
+    if (count && count.textContent !== text) count.textContent = text;
+  };
+  const show = (i, behavior) => row.scrollTo({ left: items[i].offsetLeft + items[i].offsetWidth / 2 - row.clientWidth / 2, behavior });
+  if (row.dataset.start) show(Math.min(Number(row.dataset.start), items.length - 1), 'instant');
+  row.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(place); } }, { passive: true });
+  new ResizeObserver(place).observe(row);
   if (!nav) return;
-  const total = slides.children.length;
-  const current = () => Math.round(slides.scrollLeft / slides.clientWidth);
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   nav.hidden = false;
   nav.addEventListener('click', (e) => {
     const step = Number(e.target.dataset.slide);
-    if (step) slides.scrollTo({ left: ((current() + step + total) % total) * slides.clientWidth, behavior: calm ? 'auto' : 'smooth' });
+    if (step) show((current + step + items.length) % items.length, calm ? 'instant' : 'smooth');
   });
-  slides.addEventListener('scroll', () => {
-    const text = `${current() + 1} of ${total}`;
-    const count = nav.querySelector('[data-count]');
-    if (count.textContent !== text) count.textContent = text;
+});
+
+if (!calm && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  const vars = ['--rx', '--ry', '--gx', '--gy'];
+  let tilted = null;
+  document.addEventListener('pointermove', (e) => {
+    const el = e.target.closest?.('.card, .album, .topic, .stand') ?? null;
+    if (tilted && tilted !== el) vars.forEach((v) => tilted.style.removeProperty(v));
+    tilted = el;
+    if (el) {
+      const box = el.getBoundingClientRect();
+      const x = (e.clientX - box.left) / box.width;
+      const y = (e.clientY - box.top) / box.height;
+      const values = [`${((0.5 - y) * 11).toFixed(1)}deg`, `${((x - 0.5) * 13).toFixed(1)}deg`, `${(x * 100).toFixed(0)}%`, `${(y * 100).toFixed(0)}%`];
+      vars.forEach((v, i) => el.style.setProperty(v, values[i]));
+    }
+    const hero = e.target.closest?.('[data-parallax]');
+    if (hero) {
+      hero.style.setProperty('--px', (e.clientX / window.innerWidth * 2 - 1).toFixed(2));
+      hero.style.setProperty('--py', (e.clientY / window.innerHeight * 2 - 1).toFixed(2));
+    }
   }, { passive: true });
+}
+
+// Opens gallery photos in a full-screen viewer. Without this script the links open the photo itself.
+document.querySelectorAll('[data-lightbox]').forEach((gallery) => {
+  const photos = [...gallery.querySelectorAll('figure')];
+  const viewer = document.createElement('dialog');
+  viewer.className = 'viewer';
+  viewer.setAttribute('aria-label', 'Photo viewer');
+  viewer.innerHTML = '<div class="viewer-top"><span aria-live="polite"></span><button type="button" class="btn btn-small btn-glass" data-close>Close</button></div><div class="viewer-stage"></div><div class="viewer-end"><button type="button" class="btn btn-small btn-glass" data-go="-1">Previous</button><p></p><button type="button" class="btn btn-small btn-glass" data-go="1">Next</button></div>';
+  document.body.append(viewer);
+  let current = 0;
+  const show = (i, from) => {
+    current = (i + photos.length) % photos.length;
+    const thumb = photos[current].querySelector('img');
+    const img = new Image(thumb.getAttribute('width'), thumb.getAttribute('height'));
+    img.src = photos[current].querySelector('a').href;
+    img.alt = thumb.alt;
+    if (from) img.className = from;
+    viewer.querySelector('.viewer-stage').replaceChildren(img);
+    viewer.querySelector('.viewer-top span').textContent = `Photo ${current + 1} of ${photos.length}`;
+    viewer.querySelector('.viewer-end p').textContent = photos[current].querySelector('figcaption')?.textContent ?? '';
+  };
+  const go = (step) => { if (photos.length > 1) show(current + step, step > 0 ? 'from-right' : 'from-left'); };
+  if (photos.length < 2) viewer.querySelectorAll('[data-go]').forEach((b) => { b.hidden = true; });
+  photos.forEach((figure, i) => figure.querySelector('a').addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    show(i);
+    viewer.showModal();
+  }));
+  viewer.addEventListener('click', (e) => {
+    if (e.target.dataset.go) go(Number(e.target.dataset.go));
+    else if ('close' in e.target.dataset || e.target.className === 'viewer-stage') viewer.close();
+  });
+  viewer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') go(-1);
+    if (e.key === 'ArrowRight') go(1);
+  });
+  let startX = null;
+  viewer.addEventListener('touchstart', (e) => { startX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  viewer.addEventListener('touchend', (e) => {
+    const moved = startX === null ? 0 : e.changedTouches[0].clientX - startX;
+    if (Math.abs(moved) > 50) go(moved < 0 ? 1 : -1);
+  });
 });
 
 document.querySelectorAll('[data-share]').forEach((button) => {
