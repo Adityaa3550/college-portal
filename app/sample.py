@@ -150,8 +150,8 @@ def find(db: Session) -> DataImport | None:
 
 
 def _allowed() -> None:
-    if get_settings().production:
-        sys.exit("Sample data can't be used on the live site. Nothing changed.")
+    if get_settings().production and get_settings().sample_data not in ("yes", "no"):
+        sys.exit("On the live site, sample data is controlled by the SAMPLE_DATA setting. Nothing changed.")
 
 
 def add(db: Session) -> str:

@@ -5,11 +5,16 @@ from threading import BoundedSemaphore
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from sqlalchemy import delete, text
+
 from ..config import ROOT, get_settings
+from ..db import SessionLocal
+from ..models import PhotoFile
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 FULL, THUMB = 1600, 640
+DATABASE_LIMIT = 600 * 1024 * 1024  # Neon's free plan holds 1 GB, and the site stops working when it is full
 MEDIA = ROOT / "var" / "media"
 _slots = BoundedSemaphore(2)  # large photos need a lot of memory
 
@@ -60,6 +65,13 @@ def _cloud():
 def store(full: bytes, thumb: bytes, prefix: str = "") -> tuple[str, str, str]:
     """Saves both sizes and returns (key, address, thumbnail address)."""
     key = prefix + secrets.token_urlsafe(16).replace("_", "a").replace("-", "b")
+    if get_settings().photos_in_database:
+        with SessionLocal() as db:
+            if db.scalar(text("select pg_total_relation_size('photo_files')")) > DATABASE_LIMIT:
+                raise BadImage("The space for photos is full. Delete some older photos first.")
+            db.add_all([PhotoFile(name=key, data=full), PhotoFile(name=f"{key}-t", data=thumb)])
+            db.commit()
+        return key, f"/photo/{key}", f"/photo/{key}-t"
     urls = []
     for name, data in ((key, full), (f"{key}-t", thumb)):
         if get_settings().cloudinary_url:
@@ -73,6 +85,11 @@ def store(full: bytes, thumb: bytes, prefix: str = "") -> tuple[str, str, str]:
 
 
 def remove(key: str) -> None:
+    if get_settings().photos_in_database:
+        with SessionLocal() as db:
+            db.execute(delete(PhotoFile).where(PhotoFile.name.in_((key, f"{key}-t"))))
+            db.commit()
+        return
     for name in (key, f"{key}-t"):
         if get_settings().cloudinary_url:
             _cloud().destroy(f"campus-events/{name}", resource_type="image", invalidate=True)

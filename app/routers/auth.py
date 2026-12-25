@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..db import get_db
 from ..models import User
 from ..security import (allow, clear_limit, client_ip, end_session, issue_token, password_problem,
@@ -84,7 +85,7 @@ def signup_page(request: Request):
 
 @router.post("/signup")
 def signup(request: Request, background: BackgroundTasks, full_name: str = Form(""),
-           email: str = Form(""), db: Session = Depends(get_db)):
+           email: str = Form(""), password: str = Form(""), db: Session = Depends(get_db)):
     name, address = clean_name(full_name), clean_email(email)
     if len(name) < 2 or not address:
         return page(request, "auth/signup.html", status=422, name=name, email=email[:254],
@@ -93,6 +94,8 @@ def signup(request: Request, background: BackgroundTasks, full_name: str = Form(
                 allow(db, "mail-to", address, 5, timedelta(hours=1))]):
         return page(request, "auth/signup.html", status=429, name=name, email=address,
                     error=TOO_MANY)
+    if not get_settings().emails:
+        return signup_now(request, db, name, address, password)
     db.execute(insert(User).values(email=address, full_name=name)
                .on_conflict_do_nothing(index_elements=["email"]))
     user = db.scalar(select(User).where(User.email == address))
@@ -106,6 +109,26 @@ def signup(request: Request, background: BackgroundTasks, full_name: str = Form(
     return page(request, "auth/check_email.html", email=address)
 
 
+def signup_now(request: Request, db: Session, name: str, address: str, password: str):
+    """Sign-up on a site that can't send email: the password is chosen here and the address stays unproven."""
+    def fail(status: int, error: str):
+        return page(request, "auth/signup.html", status=status, name=name, email=address, error=error)
+
+    if error := password_problem(password, email=address, name=name):
+        return fail(422, error)
+    user_id = db.scalar(insert(User).values(email=address, full_name=name)
+                        .on_conflict_do_nothing(index_elements=["email"]).returning(User.id))
+    if not user_id:  # never touch an existing account here: it could be an invited admin's
+        return fail(409, "That email already has an account. Sign in instead, or ask an admin for a new password link.")
+    user = db.get(User, user_id)
+    set_password(db, user, password, proven=False)
+    response = go("/?m=welcome")
+    end_session(db, request, response)
+    start_session(db, response, user)
+    db.commit()
+    return response
+
+
 @router.get("/forgot-password")
 def forgot_page(request: Request):
     return page(request, "auth/forgot.html", email="", error=None)
@@ -114,6 +137,8 @@ def forgot_page(request: Request):
 @router.post("/forgot-password")
 def forgot(request: Request, background: BackgroundTasks, email: str = Form(""),
            db: Session = Depends(get_db)):
+    if not get_settings().emails:
+        return forgot_page(request)
     address = clean_email(email)
     if not address:
         return page(request, "auth/forgot.html", status=422, email=email[:254],
@@ -149,7 +174,7 @@ def set_password_submit(request: Request, token: str, password: str = Form(""),
         return page(request, "auth/set_password.html", status=410, account=None, error=None)
     if account.email_verified_at is None and len(name := clean_name(full_name)) >= 2:
         account.full_name = name
-    set_password(db, account, password)
+    set_password(db, account, password, proven=get_settings().emails)  # otherwise an admin passed the link on
     response = go(landing(account) + "?m=welcome")
     start_session(db, response, account)
     db.commit()

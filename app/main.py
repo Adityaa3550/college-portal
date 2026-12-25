@@ -45,7 +45,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title=get_settings().portal_name, docs_url=None, redoc_url=None, openapi_url=None,
                   max_body_size=11 * 1024 * 1024, dependencies=[Depends(csrf_protect)])
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-    if not get_settings().cloudinary_url:
+    if not (get_settings().cloudinary_url or get_settings().photos_in_database):
         images.MEDIA.mkdir(parents=True, exist_ok=True)
         app.mount("/media", StaticFiles(directory=images.MEDIA), name="media")
     for module in (site, viewer, auth, admin, admin_events, admin_registrations, admin_imports):
@@ -61,6 +61,8 @@ def create_app() -> FastAPI:
         if request.url.path.startswith(("/static/", "/media/")):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable" \
                 if request.query_params.get("v") or request.url.path.startswith("/media/") else "public, max-age=3600"
+        elif request.url.path.startswith("/photo/") and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # a new photo gets a new address
         else:
             response.headers["Cache-Control"] = "no-store"
         return response

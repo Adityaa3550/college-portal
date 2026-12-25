@@ -39,7 +39,7 @@ Sign in as an admin and open `/admin` to manage events, posters and galleries, r
 
 To post photos of an event, open **Photos** in the admin panel (`/admin/photos`), choose the event and drop the pictures in. Only admins can post; everyone can see photos of published events.
 
-Photos are kept in `var/media` during development. In production set `CLOUDINARY_URL`, because the server's own disk is temporary.
+Photos are kept in `var/media` during development. On the live site they are kept in the database, or on Cloudinary if `CLOUDINARY_URL` is set, because the server's own disk is temporary.
 
 ## Sample data
 
@@ -50,7 +50,7 @@ Fills the local site with 33 invented events, 288 invented students, attendance,
 .venv\Scripts\python.exe -m app.cli sample-data remove
 ```
 
-Removing it leaves everything else, but also deletes any sign-ups real accounts made for sample events. Neither command works on the live site. The pictures in `app/sample_images` were drawn for this project.
+Removing it leaves everything else, but also deletes any sign-ups real accounts made for sample events. On the live site, the `SAMPLE_DATA` setting controls it instead. The pictures in `app/sample_images` were drawn for this project.
 
 ## Tests
 

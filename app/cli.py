@@ -1,4 +1,6 @@
-"""Setup commands:  python -m app.cli create-admin | import-original [path] | sample-data add/remove"""
+"""Setup commands:  python -m app.cli create-admin | import-original [path] | sample-data add/remove
+                  python -m app.cli test-email you@example.com
+                  python -m app.cli prepare   (run by the live server at every update)"""
 import argparse
 import getpass
 import sqlite3
@@ -14,6 +16,7 @@ from .db import SessionLocal, engine
 from .models import Category, Event, Organiser, Participant, Registration, User
 from .routers.auth import clean_email, clean_name
 from .security import password_problem
+from .services import mailer
 from .services.accounts import record, set_password
 from .web import slugify
 
@@ -47,6 +50,37 @@ def create_admin() -> None:
         record(db, user, "admin.created", "setup command")
         db.commit()
     print(f"Admin ready. Sign in at {get_settings().base_url}/login")
+
+
+def prepare() -> None:
+    """Brings the database up to date, then creates the first admin and the sample events if the settings ask for them."""
+    from alembic import command
+    from alembic.config import Config
+    command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
+    s = get_settings()
+    with SessionLocal() as db:
+        if not db.scalar(select(User.id).where(User.role == "admin", User.password_hash.is_not(None)).limit(1)):
+            email = clean_email(s.admin_email)
+            if not email:
+                sys.exit("ADMIN_EMAIL is missing or isn't a valid email address.")
+            if problem := password_problem(s.admin_password, email=email, name=""):
+                sys.exit(f"ADMIN_PASSWORD can't be used. {problem}")
+            user = db.scalar(select(User).where(User.email == email)) or User(email=email, full_name="Admin")
+            db.add(user)
+            user.role, user.is_active = "admin", True
+            db.flush()
+            set_password(db, user, s.admin_password)
+            record(db, user, "admin.created", "first set-up")
+            db.commit()
+            print("The first admin is ready.")
+    from . import sample
+    with SessionLocal() as db:
+        wanted, there = s.sample_data, bool(sample.find(db))
+        if wanted == "yes" and not there:
+            print(sample.add(db))
+        elif wanted == "no" and there:
+            print(sample.remove(db))
+    print("The database is ready.")
 
 
 def import_original(path: Path) -> None:
@@ -101,6 +135,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create-admin")
+    commands.add_parser("prepare")
+    commands.add_parser("test-email").add_argument("address")
     commands.add_parser("import-original").add_argument(
         "path", nargs="?", type=Path, default=ROOT / "var" / "legacy" / "udaanx.db")
     commands.add_parser("sample-data").add_argument("what", choices=("add", "remove"))
@@ -109,6 +145,12 @@ if __name__ == "__main__":
     print(f"{get_settings().environment.capitalize()} database: {engine.url.database} on {engine.url.host}")
     if args.command == "create-admin":
         create_admin()
+    elif args.command == "prepare":
+        prepare()
+    elif args.command == "test-email":
+        if not get_settings().emails:
+            sys.exit("Email isn't set up yet. See docs/deployment.md.")
+        sys.exit(None if mailer.send_test(args.address) else "The test email was not sent. The reason is above.")
     elif args.command == "import-original":
         import_original(args.path)
     else:

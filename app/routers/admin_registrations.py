@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..db import get_db
 from ..models import Feedback, Participant, Registration, Result
 from ..security import admin_only
-from ..services.accounts import record
+from ..services.accounts import record, trusted_email
 from ..services.mailer import notify_seats
 from ..services.registrations import cancel, lock, register
 from ..web import go, local, page
@@ -76,7 +76,8 @@ def add_person(request: Request, event_id: int, full_name: str = Form(""), roll_
         return people_page(request, db, event_id, status=422, error=error, form=form)
     if not person:
         if not form["roll_number"]:
-            same = db.scalars(select(Participant).where(func.lower(Participant.email) == address).limit(2)).all()
+            same = db.scalars(select(Participant).where(
+                func.lower(Participant.email) == address, trusted_email()).limit(2)).all()
             person = same[0] if len(same) == 1 else None
         if not person:
             person = Participant(full_name=form["full_name"], roll_number=form["roll_number"] or None, email=address,

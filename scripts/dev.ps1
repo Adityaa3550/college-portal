@@ -4,7 +4,14 @@ Set-Location (Split-Path $PSScriptRoot)
 $pg = 'C:\Program Files\PostgreSQL\18\bin'
 & "$pg\pg_isready.exe" -q -h 127.0.0.1 -p 5433
 if ($LASTEXITCODE -ne 0) {
-    Start-Process -WindowStyle Hidden -Wait "$pg\pg_ctl.exe" -ArgumentList "-D `"$PWD\var\pgdata`" -l `"$PWD\var\postgres.log`" -w start"
+    Start-Process -WindowStyle Hidden "$pg\pg_ctl.exe" -ArgumentList "-D `"$PWD\var\pgdata`" -l `"$PWD\var\postgres.log`" -w start"
+    # Not Start-Process -Wait: that also waits for the database itself, which keeps running.
+    foreach ($try in 1..30) {
+        Start-Sleep 1
+        & "$pg\pg_isready.exe" -q -h 127.0.0.1 -p 5433
+        if ($LASTEXITCODE -eq 0) { break }
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'The database did not start. See var\postgres.log.' }
 }
 & .venv\Scripts\python.exe -m alembic upgrade head
 # Request logging is off because password links appear in addresses.

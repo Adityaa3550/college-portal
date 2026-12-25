@@ -5,9 +5,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
 
+from ..config import get_settings
 from ..db import get_db
 from ..models import KINDS, ActivityLog, Category, Event, Organiser, Participant, Registration, User
-from ..security import admin_only, client_ip, end_all_sessions, issue_token
+from ..security import TOKEN_LIFETIME, admin_only, client_ip, end_all_sessions, issue_token
 from ..services.accounts import absorb, record
 from ..services.analytics import summary
 from ..services.mailer import queue
@@ -60,7 +61,8 @@ def analytics(request: Request, start: str = "", end: str = "", category: str = 
 
 
 # --- Accounts -------------------------------------------------------------------
-def people_page(request: Request, db: Session, *, q="", p=1, status=200, error=None, name="", email=""):
+def people_page(request: Request, db: Session, *, q="", p=1, status=200, error=None, name="", email="",
+                link=None):
     where = []
     if q := q.strip()[:80]:
         where.append(or_(User.full_name.icontains(q, autoescape=True), User.email.icontains(q, autoescape=True)))
@@ -68,7 +70,14 @@ def people_page(request: Request, db: Session, *, q="", p=1, status=200, error=N
     people = db.execute(select(User, Participant).outerjoin(Participant, Participant.user_id == User.id)
                         .where(*where).order_by(User.role, User.id.desc()).limit(50).offset(paging["offset"])).all()
     return page(request, "admin/people.html", status=status, people=people, error=error, q=q, paging=paging,
-                name=name, email=email)
+                name=name, email=email, new_link=link)
+
+
+def password_link(db: Session, person: User) -> dict:
+    """For a site without email: the admin passes this link on. It works once."""
+    kind = "verify" if person.password_hash else "invite"
+    return {"name": person.full_name, "days": TOKEN_LIFETIME[kind].days,
+            "url": f"{get_settings().base_url}/set-password/{issue_token(db, person, kind)}"}
 
 
 @router.get("/people")
@@ -89,8 +98,12 @@ def invite_admin(request: Request, background: BackgroundTasks, full_name: str =
         return people_page(request, db, status=409, name=name, email=address, q=address,
                            error="That email already has an account. Use 'Make admin' next to it instead.")
     invited = db.get(User, user_id)
-    queue(background, invited, "invite", f"/set-password/{issue_token(db, invited, 'invite')}")
     record(db, request.state.user, "admin.invited", address)
+    if not get_settings().emails:
+        link = password_link(db, invited)
+        db.commit()
+        return people_page(request, db, link=link)
+    queue(background, invited, "invite", f"/set-password/{issue_token(db, invited, 'invite')}")
     db.commit()
     return go("/admin/people?m=invited")
 
@@ -107,6 +120,13 @@ def update_person(request: Request, user_id: int, action: str = Form(""), roll_n
         raise HTTPException(403, "This page is for admins.")
     if person.id == request.state.user.id and action in ("disable", "make_viewer"):
         raise HTTPException(409, "You can't remove your own access. Ask another admin.")
+    if action == "password_link" and not get_settings().emails:
+        if not person.is_active:
+            raise HTTPException(409, "Enable this account first.")
+        link = password_link(db, person)
+        record(db, request.state.user, "account.password_link", person.email)
+        db.commit()
+        return people_page(request, db, q=person.email, link=link)
     detail, message = person.email, "saved"
     if action in ("disable", "enable"):
         person.is_active = action == "enable"

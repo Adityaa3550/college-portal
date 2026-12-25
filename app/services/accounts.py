@@ -10,8 +10,10 @@ def record(db: Session, user: User | None, action: str, detail: str = "") -> Non
 
 
 def link_past_records(db: Session, user: User) -> None:
-    """Attach imported history only when the proven email matches exactly one person.
+    """Attach imported history only when a proven email matches exactly one person.
     A typed roll number is never enough: anyone could type someone else's."""
+    if not user.email_verified_at:
+        return
     matches = db.scalars(select(Participant).where(
         func.lower(Participant.email) == user.email, Participant.user_id.is_(None))).all()
     already = db.scalar(select(Participant.id).where(Participant.user_id == user.id))
@@ -38,14 +40,23 @@ def absorb(db: Session, current: Participant, older: Participant) -> str | None:
     return None
 
 
-def set_password(db: Session, user: User, password: str) -> None:
-    """Called only after an emailed link was used, so the address is proven."""
+def trusted_email():
+    """Condition for finding a person by email. Without email links anyone can sign up with any address,
+    so a record that such an account made for itself must not receive someone else's history."""
+    return (Participant.user_id.is_(None) | Participant.roll_number.is_not(None)
+            | Participant.user_id.in_(select(User.id).where(User.email_verified_at.is_not(None))))
+
+
+def set_password(db: Session, user: User, password: str, proven: bool = True) -> None:
+    """proven: the person used an emailed link, so the address is really theirs."""
+    is_new = user.password_hash is None
     user.password_hash = hash_password(password)
     first_time = user.email_verified_at is None
-    user.email_verified_at = user.email_verified_at or utcnow()
+    if proven:
+        user.email_verified_at = user.email_verified_at or utcnow()
     end_all_sessions(db, user.id)
     db.execute(update(UserToken).where(UserToken.user_id == user.id, UserToken.used_at.is_(None))
                .values(used_at=func.now()))
     if first_time:
         link_past_records(db, user)
-    record(db, user, "account.activated" if first_time else "account.password_reset")
+    record(db, user, "account.activated" if is_new else "account.password_reset")

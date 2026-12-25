@@ -9,7 +9,7 @@ from PIL import Image
 from sqlalchemy import func, select
 
 from app.db import SessionLocal
-from app.models import (ActivityLog, Category, DataImport, Event, Organiser, Participant, Photo, Registration,
+from app.models import (ActivityLog, Category, DataImport, Event, Organiser, Participant, Photo, PhotoFile, Registration,
                         Result, User)
 from app.security import utcnow
 from app.services import images
@@ -377,3 +377,23 @@ def test_analytics_numbers(admin, db, make_event):
     assert data["engagement"][0]["score"] == 100.0
     assert summary(db, start=utcnow() + timedelta(days=30))["totals"]["events"] == 0
     assert admin.get("/admin/analytics?start=junk&category=x").status_code == 200
+
+
+def test_photos_kept_in_the_database(admin, browser, db, make_event, monkeypatch, tmp_path):
+    monkeypatch.setattr(images, "MEDIA", tmp_path / "none")
+    monkeypatch.setattr(type(images.get_settings()), "photos_in_database", True)
+    event = make_event("fair")
+    send = lambda: admin.post(f"/admin/events/{event.id}/photos", files={"file": ("a.png", picture())},
+                              data={"kind": "gallery", "alt_text": "A crowd", "csrf_token": admin.token()})
+    assert send().status_code == 303
+    photo = db.scalar(select(Photo))
+    for url in (photo.url, photo.thumb_url):
+        r = browser.get(url)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/webp" and "immutable" in r.headers["cache-control"]
+        assert r.content[8:12] == b"WEBP"
+    assert browser.get("/photo/unknown").headers["cache-control"] == "no-store"
+    assert not (tmp_path / "none").exists()
+    monkeypatch.setattr(images, "DATABASE_LIMIT", 0)
+    assert send().status_code == 422 and count(db, Photo) == 1
+    assert admin.post_form(f"/admin/photos/{photo.id}", action="delete").status_code == 303
+    assert count(db, PhotoFile) == 0

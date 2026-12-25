@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import KINDS, Category, Event, Organiser, Photo
+from ..models import KINDS, Category, Event, Organiser, Photo, PhotoFile
 from ..security import public
 from ..services import listing
 from ..services.listing import STARTED, UPCOMING, VISIBLE, cards, count_cards
@@ -31,6 +31,15 @@ def home(request: Request, db: Session = Depends(get_db)):
                 photos=listing.latest_photos(db),
                 totals=(sum(n for _, n in topics), clubs, len(topics)),
                 recent=cards(db, (Event.ends_at <= func.now()) | (Event.status == "completed"), newest_first=True))
+
+
+@router.get("/photo/{name}")
+def photo_file(name: str, db: Session = Depends(get_db)):
+    """A picture kept in the database, on a site without separate photo storage."""
+    found = db.get(PhotoFile, name[:100])
+    if not found:
+        raise HTTPException(404)
+    return Response(found.data, media_type="image/webp")
 
 
 def find_event(db: Session, slug: str) -> Event:

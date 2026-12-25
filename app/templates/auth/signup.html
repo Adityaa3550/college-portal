@@ -2,7 +2,7 @@
 {% block title %}Create account{% endblock %}
 {% block card %}
 <h1>Create your account</h1>
-<p class="muted">We'll email you a link to choose your password. Use your college email if you've joined events before, so we can find your past records.</p>
+<p class="muted">{% if site.emails %}We'll email you a link to choose your password. Use your college email if you've joined events before, so we can find your past records.{% else %}Check your email address carefully: you sign in with it. If you've joined events before, an admin can add your past records.{% endif %}</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/signup">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -10,7 +10,10 @@
   <input id="full_name" name="full_name" value="{{ name }}" autocomplete="name" minlength="2" maxlength="120" required>
   <label for="email">Email</label>
   <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email" maxlength="254" required>
-  <button class="btn btn-navy btn-wide">Email me a link</button>
+  {% if not site.emails %}<label for="password">Password</label>
+  <p class="muted" id="password-help">At least 10 characters. A few unrelated words work well.</p>
+  <div class="password"><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required aria-describedby="password-help"><button type="button" class="reveal" hidden>Show</button></div>{% endif %}
+  <button class="btn btn-navy btn-wide">{{ 'Email me a link' if site.emails else 'Create account' }}</button>
 </form>
 <p class="after">Already have an account? <a href="/login">Sign in</a></p>
 {% endblock %}

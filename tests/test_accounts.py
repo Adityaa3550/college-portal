@@ -1,6 +1,8 @@
 import json
 import re
+import threading
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from fastapi import FastAPI
@@ -11,7 +13,7 @@ from app import main, security
 from app.config import Settings
 from app.models import Participant, Registration, User, UserSession, UserToken
 from app.security import route_access, safe_next
-from app.services import mailer
+from app.services import importer, mailer
 
 from .conftest import PASSWORD
 
@@ -264,35 +266,123 @@ def test_production_needs_https_and_email():
               base_url="https://x.test", smtp_host="smtp.x.test", mail_from="a@x.test",
               cloudinary_url="cloudinary://k:s@demo")
     assert Settings(**ok, **BASE).production
-    assert Settings(**(ok | {"smtp_host": "", "brevo_api_key": "k"}), **BASE).production
-    for bad in ({"base_url": "http://x.test"}, {"smtp_host": ""}, {"cloudinary_url": ""}):
+    script = {"smtp_host": "", "mail_from": "", "gmail_script_url": "https://script.google.com/macros/s/x/exec"}
+    assert Settings(**(ok | script | {"gmail_script_key": "k" * 40}), **BASE).production
+    for bad in ({"base_url": "http://x.test"}, {"mail_from": ""}, script | {"gmail_script_key": "short"},
+                {"cloudinary_url": "https://x.test"}):
         with pytest.raises(ValueError):
             Settings(**(ok | bad), **BASE)
 
 
-@pytest.mark.parametrize("refused", [False, True])
-def test_email_over_https(monkeypatch, tmp_path, refused):
-    sent = []
+@pytest.mark.parametrize("answer, works", [("sent", True), ("wrong key", False), ("<html>Sign in</html>", False)])
+def test_email_through_google_script(monkeypatch, tmp_path, answer, works):
+    """A stand-in for Google, which takes the message and then redirects to the answer."""
+    got = []
 
-    class Reply:
-        __enter__ = lambda self: self
-        __exit__ = lambda self, *a: None
+    class Google(BaseHTTPRequestHandler):
+        def do_POST(self):
+            got.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            self.send_response(302)
+            self.send_header("Location", "/answer")
+            self.end_headers()
 
-    def fake(request, timeout):
-        sent.append(request)
-        if refused:
-            raise mailer.urllib.request.HTTPError(request.full_url, 401, "bad key", {}, None)
-        return Reply()
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(answer.encode())
 
-    monkeypatch.setattr(mailer.urllib.request, "urlopen", fake)
-    monkeypatch.setattr(mailer.get_settings(), "brevo_api_key", "key-1")
-    monkeypatch.setattr(mailer.get_settings(), "mail_from", "events@x.test")
+        log_message = lambda *a: None
+
+    server = HTTPServer(("127.0.0.1", 0), Google)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(mailer.get_settings(), "gmail_script_url", f"http://127.0.0.1:{server.server_port}/exec")
+    monkeypatch.setattr(mailer.get_settings(), "gmail_script_key", "k" * 40)
     monkeypatch.setattr(mailer, "OUTBOX", tmp_path / "none")
-    mailer.send_account_email("Asha", "asha@example.test", "reset", "/set-password/abc")
-    data = json.loads(sent[0].data)
-    assert sent[0].full_url.startswith("https://api.brevo.com/") and sent[0].get_header("Api-key") == "key-1"
-    assert data["sender"]["email"] == "events@x.test" and data["to"] == [{"email": "asha@example.test"}]
-    assert "/set-password/abc" in data["textContent"] and not (tmp_path / "none").exists()
+    try:
+        assert mailer.send_test("asha@example.test") is works
+        mailer.send_account_email("Asha", "asha@example.test", "reset", "/set-password/abc")  # never raises
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert len(got) == 2 and got[1]["key"] == "k" * 40 and got[1]["to"] == "asha@example.test"
+    assert "/set-password/abc" in got[1]["body"] and not (tmp_path / "none").exists()
+
+
+def test_live_site_needs_only_a_database(monkeypatch):
+    s = Settings(environment="production", base_url="https://x.test", **BASE | {
+        "database_url": "psql 'postgresql://u:p@ep-x.neon.tech/db?sslmode=require'"})
+    assert s.database_url == "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require"
+    assert s.photos_in_database and not s.emails
+    with pytest.raises(ValueError) as problem:
+        Settings(environment="production", base_url="http://x.test", **BASE | {"database_url": "postgresql://u:hidden@h/db"})
+    assert "hidden" not in str(problem.value)  # the message ends up in a log
+
+
+# --- A live site without email ---------------------------------------------------
+@pytest.fixture
+def no_email(monkeypatch, tmp_path):
+    monkeypatch.setattr(security.get_settings(), "environment", "production")
+    monkeypatch.setattr(mailer, "OUTBOX", tmp_path / "none")
+    yield
+    assert not (tmp_path / "none").exists()
+
+
+@pytest.fixture
+def live(browser, no_email):
+    browser.base_url = "https://testserver"
+    return browser
+
+
+def test_sign_up_without_email(live, db):
+    db.add(Participant(roll_number="R1", full_name="Real Owner", email="me@example.test")); db.commit()
+    form = dict(page="/signup", full_name="Me", email="me@example.test")
+    assert "Email me a link" not in live.get("/signup").text
+    assert live.post_form("/signup", password="short", **form).status_code == 422
+    assert live.post_form("/signup", password=PASSWORD, role="admin", **form).headers["location"] == "/?m=welcome"
+    user = db.scalar(select(User))
+    assert user.role == "viewer" and user.email_verified_at is None
+    assert live.get("/my-events").status_code == 200
+    live.cookies.clear()
+    assert live.sign_in("me").headers["location"] == "/"
+    assert live.post_form("/signup", password="another password 1", **form).status_code == 409
+    assert live.sign_in("me").status_code == 303  # the password is still the first one
+
+
+def test_unproven_email_never_receives_history(live, db, make_event):
+    make_event("talk"); make_event("old")
+    db.add(Participant(roll_number="R1", full_name="Real Owner", email="me@example.test")); db.commit()
+    live.post_form("/signup", page="/signup", full_name="Me", email="me@example.test", password=PASSWORD)
+    assert live.post_form("/events/talk", action="register").status_code == 303
+    owner, mine = db.scalars(select(Participant).order_by(Participant.id)).all()
+    assert owner.user_id is None and mine.user_id
+    db.delete(owner); db.commit()
+    assert importer._People(db).find({"email": "me@example.test"}) is None
+    db.execute(update(User).values(email_verified_at=security.utcnow())); db.commit()
+    assert importer._People(db).find({"email": "me@example.test"}).id == mine.id
+
+
+def test_admin_passes_on_password_links(live, make_user, db):
+    make_user("admin"); viewer = make_user("viewer")
+    live.sign_in("admin")
+    link = lambda r: re.search(r'value="[^"]*(/set-password/[^"]+)"', r.text)[1]
+    new = link(live.post_form("/admin/people/invite", page="/admin/people", full_name="New Admin", email="new@example.test"))
+    reset = link(live.post_form(f"/admin/people/{viewer.id}", page="/admin/people", action="password_link"))
+    assert "/set-password/" not in live.get("/admin/people").text
+    live.cookies.clear()
+    assert "Ask one of the event admins" in live.get("/forgot-password").text
+    # An invited address can't be claimed by signing up with it.
+    assert live.post_form("/signup", page="/signup", full_name="Thief", email="new@example.test", password=PASSWORD).status_code == 409
+    assert live.post_form(new, page=new, password=PASSWORD).headers["location"] == "/admin?m=welcome"
+    live.cookies.clear()
+    assert live.post_form(reset, page=reset, password="a different password").headers["location"] == "/?m=welcome"
+    assert live.get(reset).status_code == 410
+    assert live.post_form(f"/admin/people/{viewer.id}", action="password_link").status_code == 403
+
+
+def test_password_links_are_only_for_sites_without_email(browser, make_user):
+    make_user("admin"); viewer = make_user("viewer")
+    browser.sign_in("admin")
+    assert browser.post_form(f"/admin/people/{viewer.id}", page="/admin/people", action="password_link").status_code == 422
 
 
 def test_production_cookies_are_secure(browser, make_user, monkeypatch):

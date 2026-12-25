@@ -11,7 +11,6 @@ from ..config import ROOT, get_settings
 from ..models import User
 
 log = logging.getLogger("portal.mail")
-BREVO = "https://api.brevo.com/v3/smtp/email"
 OUTBOX = ROOT / "var" / "outbox"
 
 _TEXT = {
@@ -27,25 +26,30 @@ _TEXT = {
 }
 
 
-def _send_brevo(address: str, subject: str, body: str) -> None:
-    """Sends over HTTPS, for hosts that block the usual email ports."""
+def _send_gmail(address: str, subject: str, body: str) -> None:
+    """Sends through the owner's Google script (docs/gmail-sender.gs), for hosts that block the usual email ports."""
     s = get_settings()
-    data = {"sender": {"name": s.portal_name, "email": s.mail_from}, "to": [{"email": address}],
-            "subject": subject, "textContent": body}
-    request = urllib.request.Request(BREVO, json.dumps(data).encode(), {
-        "api-key": s.brevo_api_key, "content-type": "application/json", "accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=15):
-        pass
+    data = {"key": s.gmail_script_key, "to": address, "subject": subject, "body": body, "name": s.portal_name}
+    request = urllib.request.Request(s.gmail_script_url, json.dumps(data).encode(), {"content-type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        answer = reply.read(2000).decode("utf-8", "replace").strip()
+    if answer != "sent":  # Google answers 200 even when the script fails or asks for a sign-in
+        raise OSError("The Google script has a different key" if answer == "wrong key" else
+                      "The Google script did not send it. Check that it is deployed with access for Anyone, "
+                      "and that today's limit is not used up")
 
 
-def _send(address: str, subject: str, body: str, kind: str) -> None:
+def _send(address: str, subject: str, body: str, kind: str) -> bool:
     s = get_settings()
-    if s.brevo_api_key:
+    if not s.emails:
+        return False
+    if s.gmail_script_url:
         try:
-            _send_brevo(address, " ".join(subject.split()), body)
-        except OSError:  # includes refusals such as a wrong key
+            _send_gmail(address, " ".join(subject.split()), body)
+            return True
+        except OSError:  # includes refusals and timeouts
             log.exception("Could not send %s email", kind)
-        return
+            return False
     msg = EmailMessage()
     msg["Subject"] = " ".join(subject.split())
     msg["From"] = s.mail_from or "portal@localhost"
@@ -56,15 +60,17 @@ def _send(address: str, subject: str, body: str, kind: str) -> None:
         target = OUTBOX / f"{time.time_ns()}-{kind}.txt"
         target.write_text(msg.as_string(), encoding="utf-8")
         log.warning("Development mail saved to %s", target)
-        return
+        return True
     try:
         with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
             smtp.starttls(context=ssl.create_default_context())
             if s.smtp_username:
                 smtp.login(s.smtp_username, s.smtp_password)
             smtp.send_message(msg)
+        return True
     except (OSError, smtplib.SMTPException):
         log.exception("Could not send %s email", kind)
+        return False
 
 
 def send_account_email(user_name: str, address: str, kind: str, path: str) -> None:
@@ -91,3 +97,8 @@ def notify_seats(background, event, moved) -> None:
 
 def queue(background, user: User, kind: str, path: str) -> None:
     background.add_task(send_account_email, user.full_name, user.email, kind, path)
+
+
+def send_test(address: str) -> bool:
+    return _send(address, f"Test email - {get_settings().portal_name}",
+                 "Email is working. Sign-up and password links will arrive like this one.\n", "test")

@@ -34,7 +34,9 @@ MESSAGES = {
     "already": "They are already registered for this event.",
     "imported": "Import finished. New events are saved as drafts.",
     "you-registered": "You're registered. Your seat is confirmed.",
-    "you-waitlisted": "The event is full, so you're on the waitlist. We'll email you if a seat opens.",
+    "you-waitlisted": "The event is full, so you're on the waitlist. "
+                      + ("We'll email you if a seat opens." if get_settings().emails
+                         else "Look at My Events later to see if a seat opened."),
     "you-cancelled": "Your registration is cancelled.",
     "you-saved": "Saved to My events.",
     "you-unsaved": "Removed from your saved events.",

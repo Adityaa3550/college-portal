@@ -1,0 +1,28 @@
+# Settings for the one-click set-up on Render (free plan). Steps: docs/deployment.md
+services:
+  - type: web
+    name: college-portal
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt && python -m app.cli prepare
+    # No access log: password links appear in addresses.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
+    # Not /healthz: that uses the database, and constant checks would use up Neon's free hours.
+    healthCheckPath: /static/img/icon.svg
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      # Render asks for these four.
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SAMPLE_DATA
+        sync: false

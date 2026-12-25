@@ -2,6 +2,7 @@
 {% block title %}Reset password{% endblock %}
 {% block card %}
 <h1>Forgot your password?</h1>
+{% if site.emails %}
 <p class="muted">Enter your email and we'll send a link to choose a new one.</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/forgot-password">
@@ -10,5 +11,8 @@
   <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email" maxlength="254" required>
   <button class="btn btn-navy btn-wide">Send reset link</button>
 </form>
+{% else %}
+<p>This site can't send password emails yet. Ask one of the event admins for a new password link. They can make one in a few seconds.</p>
+{% endif %}
 <p class="after"><a href="/login">Back to sign in</a></p>
 {% endblock %}

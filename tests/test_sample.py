@@ -4,11 +4,13 @@ from collections import Counter, defaultdict
 import pytest
 from sqlalchemy import func, select
 
-from app import sample
-from app.models import (Category, DataImport, Event, Feedback, Organiser, Participant, Photo, Registration, Result)
+from app import cli, sample
+from app.models import (Category, DataImport, Event, Feedback, Organiser, Participant, Photo, PhotoFile, Registration, Result)
 from app.services import images
 from app.services.analytics import summary
 from app.services.registrations import register
+
+from .conftest import PASSWORD
 
 
 @pytest.fixture
@@ -88,3 +90,26 @@ def test_never_on_the_live_site(db, monkeypatch):
     for action in (sample.add, sample.remove):
         with pytest.raises(SystemExit, match="live site"):
             action(db)
+
+
+def test_first_set_up_of_a_live_site(db, monkeypatch, tmp_path, browser):
+    s = cli.get_settings()
+    for name, value in dict(environment="production", admin_email="Boss@Example.test", admin_password="short",
+                            sample_data="yes").items():
+        monkeypatch.setattr(s, name, value)
+    monkeypatch.setattr(images, "MEDIA", tmp_path / "none")
+    with pytest.raises(SystemExit, match="ADMIN_PASSWORD"):
+        cli.prepare()
+    monkeypatch.setattr(s, "admin_password", PASSWORD)
+    cli.prepare()
+    events, photos = (db.scalar(select(func.count()).select_from(m)) for m in (Event, PhotoFile))
+    assert events > 30 and photos > 100 and not (tmp_path / "none").exists()
+    browser.base_url = "https://testserver"
+    assert browser.sign_in("boss").headers["location"] == "/admin"
+    # Later updates change nothing, even with the password setting removed.
+    monkeypatch.setattr(s, "admin_password", "")
+    cli.prepare()
+    assert db.scalar(select(func.count()).select_from(Event)) == events
+    monkeypatch.setattr(s, "sample_data", "no")
+    cli.prepare()
+    assert not db.scalars(select(Event)).all() and not db.scalar(select(func.count()).select_from(PhotoFile))

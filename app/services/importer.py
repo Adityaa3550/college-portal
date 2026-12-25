@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (Category, DataImport, Event, Feedback, ImportRow, Organiser, Participant, Photo,
                       Registration, Result, User)
+from .accounts import trusted_email
 from .registrations import new_code
 
 MAX_BYTES, MAX_UNZIPPED, MAX_ROWS = 5 * 1024 * 1024, 60 * 1024 * 1024, 10_000
@@ -105,13 +106,14 @@ class _People:
     def __init__(self, db: Session):
         self.by_roll: dict[str, Participant] = {}
         self.by_email: dict[str, list[Participant]] = {}
+        trusted = set(db.scalars(select(Participant.id).where(trusted_email())))
         for p in db.scalars(select(Participant)):
-            self.add(p)
+            self.add(p, p.id in trusted)
 
-    def add(self, p: Participant) -> None:
+    def add(self, p: Participant, by_email: bool = True) -> None:
         if p.roll_number:
             self.by_roll[p.roll_number.upper()] = p
-        if p.email:
+        if p.email and by_email:
             self.by_email.setdefault(p.email.lower(), []).append(p)
 
     def find(self, row: dict) -> Participant | None:
