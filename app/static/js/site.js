@@ -184,18 +184,20 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Rows on a curve: each item learns how far it is from the middle (--d), and site.css turns it to match.
 document.querySelectorAll('[data-depth]').forEach((row) => {
   const items = [...row.children];
+  const faces = items.map((item) => item.firstElementChild);
+  let spots = [];
   const nav = row.parentElement.querySelector('.slide-nav');
   const count = nav?.querySelector('[data-count]');
   let current = 0;
   let queued = false;
   const place = () => {
     queued = false;
-    const middle = row.scrollLeft + row.clientWidth / 2;
+    const middle = row.scrollLeft + spots.row / 2;
     let nearest = Infinity;
     items.forEach((item, i) => {
-      const d = Math.max(-2.5, Math.min(2.5, (item.offsetLeft + item.offsetWidth / 2 - middle) / item.offsetWidth));
-      item.style.setProperty('--d', d.toFixed(3));
-      item.style.setProperty('--away', Math.abs(d).toFixed(3));
+      const d = Math.max(-2.5, Math.min(2.5, (spots[i] - middle) / spots.item));
+      faces[i].style.setProperty('--d', d.toFixed(3));
+      faces[i].style.setProperty('--away', Math.abs(d).toFixed(3));
       item.style.zIndex = 10 - Math.round(Math.abs(d) * 3);
       if (Math.abs(d) < nearest) { nearest = Math.abs(d); current = i; }
     });
@@ -205,7 +207,12 @@ document.querySelectorAll('[data-depth]').forEach((row) => {
   const show = (i, behavior) => row.scrollTo({ left: items[i].offsetLeft + items[i].offsetWidth / 2 - row.clientWidth / 2, behavior });
   if (row.dataset.start) show(Math.min(Number(row.dataset.start), items.length - 1), 'instant');
   row.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(place); } }, { passive: true });
-  new ResizeObserver(place).observe(row);
+  new ResizeObserver(() => {  // sizes only change here, so scrolling never has to measure the page
+    spots = items.map((item) => item.offsetLeft + item.offsetWidth / 2);
+    spots.item = items[0].offsetWidth;
+    spots.row = row.clientWidth;
+    place();
+  }).observe(row);
   if (!nav) return;
   nav.hidden = false;
   nav.addEventListener('click', (e) => {
@@ -215,24 +222,72 @@ document.querySelectorAll('[data-depth]').forEach((row) => {
 });
 
 if (!calm && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-  const vars = ['--rx', '--ry', '--gx', '--gy'];
+  const units = { '--rx': 'deg', '--ry': 'deg', '--lift': 'px', '--px': '', '--py': '' };
+  const moving = new Map();  // element: where each value is now, and where it is heading
+  const hero = document.querySelector('[data-parallax]');
+  const layers = hero ? hero.querySelectorAll('.hero-img, .hero-text') : [];
   let tilted = null;
-  document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest?.('.card, .album, .topic, .stand') ?? null;
-    if (tilted && tilted !== el) vars.forEach((v) => tilted.style.removeProperty(v));
-    tilted = el;
+  let box = null;
+  const rests = new Map();
+  let last = null;
+  let before = 0;
+  const head = (el, goal, done) => {
+    const state = moving.get(el) ?? { now: {} };
+    for (const name in goal) state.now[name] ??= parseFloat(getComputedStyle(el).getPropertyValue(name)) || 0;
+    moving.set(el, Object.assign(state, { goal, done }));
+  };
+  const aim = ({ target, clientX, clientY }) => {
+    const el = target.closest?.('.card, .album, .topic, .stand') ?? null;
+    if (el !== tilted) {
+      if (tilted) {
+        const old = tilted;
+        head(old, { '--rx': 0, '--ry': rests.get(old), '--lift': 0 }, () => {
+          old.classList.remove('tilt');
+          for (const name in units) old.style.removeProperty(name);
+        });
+      }
+      tilted = el;
+      if (el) {
+        const seen = el.getBoundingClientRect();
+        box = { left: seen.left + window.scrollX, top: seen.top + window.scrollY, width: seen.width, height: seen.height };
+        if (!rests.has(el)) rests.set(el, parseFloat(getComputedStyle(el).getPropertyValue('--ry')) || 0);  // the event poster rests at an angle
+        el.classList.add('tilt');
+      }
+    }
     if (el) {
-      const box = el.getBoundingClientRect();
-      const x = (e.clientX - box.left) / box.width;
-      const y = (e.clientY - box.top) / box.height;
-      const values = [`${((0.5 - y) * 11).toFixed(1)}deg`, `${((x - 0.5) * 13).toFixed(1)}deg`, `${(x * 100).toFixed(0)}%`, `${(y * 100).toFixed(0)}%`];
-      vars.forEach((v, i) => el.style.setProperty(v, values[i]));
+      const x = Math.max(0, Math.min(1, (clientX + window.scrollX - box.left) / box.width));
+      const y = Math.max(0, Math.min(1, (clientY + window.scrollY - box.top) / box.height));
+      const goal = { '--rx': (0.5 - y) * 11, '--ry': (x - 0.5) * 13, '--lift': el.classList.contains('stand') ? 0 : -8 };
+      head(el, goal);
     }
-    const hero = e.target.closest?.('[data-parallax]');
-    if (hero) {
-      hero.style.setProperty('--px', (e.clientX / window.innerWidth * 2 - 1).toFixed(2));
-      hero.style.setProperty('--py', (e.clientY / window.innerHeight * 2 - 1).toFixed(2));
+    if (hero?.contains(target)) {
+      layers.forEach((layer) => head(layer, { '--px': clientX / window.innerWidth * 2 - 1, '--py': clientY / window.innerHeight * 2 - 1 }));
     }
+  };
+  // One update per frame, however often the pointer reports. It stops once everything has settled.
+  const frame = (time) => {
+    if (last) aim(last);
+    last = null;
+    const step = 1 - Math.exp(-Math.min(50, time - before) / 70);
+    before = time;
+    for (const [el, { now, goal, done }] of moving) {
+      let settled = true;
+      for (const name in goal) {
+        const gap = goal[name] - now[name];
+        const near = Math.abs(gap) < (units[name] ? 0.05 : 0.004);
+        now[name] = near ? goal[name] : now[name] + gap * step;
+        settled &&= near;
+        el.style.setProperty(name, now[name].toFixed(units[name] ? 2 : 3) + units[name]);
+      }
+      if (settled) { moving.delete(el); done?.(); }
+    }
+    if (moving.size || last) requestAnimationFrame(frame);
+    else before = 0;
+  };
+  document.addEventListener('pointermove', (e) => {
+    const idle = !last && !moving.size;
+    last = e;
+    if (idle) { before = performance.now() - 8; requestAnimationFrame(frame); }
   }, { passive: true });
 }
 
